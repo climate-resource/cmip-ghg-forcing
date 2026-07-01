@@ -18,7 +18,7 @@ from local.processing.utils import (
 )
 
 if __name__ == "__main__":
-    specie = "ch4"
+    specie = "co2"
 
     sat_data = get_sat_data(specie)
     agage_files = get_agage_files(specie)

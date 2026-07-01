@@ -42,9 +42,10 @@ def get_agage_files(gas:str):
     agage_data_path = Path("/home/anna_lanteri/data/ground_based_data/AGAGE/")
 
     agage_files = sorted(agage_data_path.glob("*" + gas + "*-20251230.nc"))
-    agage_files.append(
-        agage_data_path / f"agage_cgo_{gas}_monthly-baseline-20250123.nc"
-    )
+    if gas =='ch4':
+        agage_files.append(
+            agage_data_path / f"agage_cgo_{gas}_monthly-baseline-20250123.nc"
+        )
     return agage_files
 
 
@@ -189,7 +190,7 @@ def get_matched_data(gb:xr.Dataset, sat:xr.Dataset, gas:str, flask:bool= False):
 
         return (
             gb_matched.values,
-            sat_matched.values.squeeze(),
+            sat_matched.values,
             station_lat,
         )
 
@@ -202,6 +203,9 @@ def get_all_matched_data(files:list[str], sat:xr.Dataset, gas:str, flask:bool = 
     all_sat = []
     all_gb = []
     all_lat = []
+
+    if len(files) == 0:
+        return all_sat, all_gb, all_lat
 
     for file in files:
         gb = xr.open_dataset(file)
@@ -320,6 +324,16 @@ def get_station_code(filename:str):
 ## FIT UTILS
 #########################
 
+# What fits are we interested in?
+# We want to see what happens with a linear fit, as a baseline.
+# Then we want to increase complexity a little bit: we can take
+#   a dependency on lat, both linear and not, exp since
+#   looking at residuals it looks like there is some sort of x^4
+#    dependency.
+# Then I personally want to try some SUPER BASIC ml algorithms, I
+# am talking linear and non linear regressors.
+# A cool thing might be adding the averaging kernels at surface
+# information to the fit
 
 def linear_fit(gb:xr.Dataset, sat:xr.Dataset):
     """
@@ -366,6 +380,22 @@ def linear_fit_lat(gb:xr.Dataset, sat:xr.Dataset, lat:xr.Dataset):
     return coef
 
 
+def nonlinear_fit_lat(gb:xr.Dataset, sat:xr.Dataset, lat:xr.Dataset):
+    """
+    Fit:
+
+    gb = (a + b*lat) * sat
+    """
+    X = np.column_stack(
+        [
+            sat,
+            sat * np.pow(lat, 3),
+        ]
+    )
+
+    coef, *_ = np.linalg.lstsq(X, gb, rcond=None)
+
+    return coef
 #########################
 ## PLOT UTILS
 #########################
@@ -380,7 +410,7 @@ def plot_fit(sat:xr.Dataset, gb:xr.Dataset, sf:float, gas:str, station_name:str)
     else:
         raise ValueError("gas_not_supported")
 
-    plt.scatter(sat, gb, label="measurements")
+    plt.scatter(sat, gb, label=f"measurements: {gb.size}", alpha=0.2)
 
     x = np.linspace(sat.min(), sat.max(), 100)
     plt.plot(x, sf * x, "r-", label=f"fit: gb = {sf} * sat")
@@ -424,8 +454,10 @@ def plot_fit_intercept(sat:xr.Dataset, gb:xr.Dataset, sf:float, intercept:float,
     plt.close()
 
 
-def plot_fit_to_obs(obs, fit, title="observed_vs_fitted_latfit"):
+def plot_fit_to_obs(obs, fit, gas, title="observed_vs_fitted_latfit"):
     """Plot fit against observations"""
+    print('uhhhh')
+    print(gas)
     plt.figure()
     plt.scatter(
         obs,
@@ -445,9 +477,10 @@ def plot_fit_to_obs(obs, fit, title="observed_vs_fitted_latfit"):
     plt.xlabel("Observed GB")
     plt.ylabel("Fitted GB")
     plt.savefig(
-        f"{plots_path}{title}.png",
+        f"{plots_path}{title}_{gas}.png",
         dpi=300,
     )
+    plt.tight_layout()
     plt.close()
 
 

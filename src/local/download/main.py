@@ -10,7 +10,7 @@ if __name__ == "__main__":
     gb_download_path = Path("/home/anna_lanteri/data/ground_based_data/")
     sat_download_path = Path("/home/anna_lanteri/data/satellite_data/")
 
-    gas = "ch4"
+    gas = "co2"
 
     config = {"gas": gas,
               "folder": "flask", #"in-situ",

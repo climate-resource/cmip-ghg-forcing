@@ -54,12 +54,6 @@ def NOAA_ground_based_data(download_path, config):
 def AGAGE_ground_based_data(save_to_path: Path, gas: str) -> None:
     """
     Download ghg concentrations from (A)GAGE database
-
-    Parameters
-    ----------
-    save_to_path:
-        path where data should be stored
-
     """
     if gas != "ch4":
         raise ValueError("Gas_not_supported")
