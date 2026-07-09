@@ -12,13 +12,13 @@ from local.processing.utils import (
     get_matched_data,
     get_sat_data,
     get_station_code,
-    linear_fit_intercept,
-    plot_fit_intercept,
 )
+from local.processing.utils_fits import linear_fit_intercept
+from local.processing.utils_plots import plot_fit_intercept
 
 gas = "co2"
 data_path = Path(
-    f"/home/anna_lanteri/data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
+    f"data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
 )
 
 

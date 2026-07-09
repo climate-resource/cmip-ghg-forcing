@@ -12,13 +12,13 @@ from local.processing.utils import (
     get_matching_data,
     get_sat_data,
     get_station_code,
-    linear_fit,
-    plot_fit,
 )
+from local.processing.utils_fits import linear_fit
+from local.processing.utils_plots import plot_fit
 
-agage_data_path = Path("/home/anna_lanteri/data/ground_based_data/AGAGE/")
+agage_data_path = Path("data/ground_based_data/AGAGE/")
 
-if __name__ == "__main__":
+def main():
     specie = "co2"  # ch4
 
     agage_files = sorted(agage_data_path.glob("*" + specie + "*-20251230.nc"))
@@ -47,3 +47,7 @@ if __name__ == "__main__":
             plot_fit(sat_matched, gb_matched, sf, station)
 
         gb.close()
+
+
+if __name__ == "__main__":
+    main()

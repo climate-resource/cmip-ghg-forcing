@@ -9,8 +9,8 @@ import cartopy.feature as cfeature  # type: ignore
 import matplotlib.pyplot as plt
 import xarray as xr
 
-data_path = Path("/home/anna_lanteri/data/ground_based_data/AGAGE/")
-plots_path = Path("/home/anna_lanteri/code/cmip-ghg-forcing/plots/")
+data_path = Path("data/ground_based_data/AGAGE/")
+plots_path = Path("plots/")
 
 
 def plot_trends(files, title, save_file_name):
@@ -85,7 +85,7 @@ def plot_station_locations(files, title, save_file_name):
 some_files = sorted(data_path.glob("*-20251230.nc"))
 some_files.append(
     Path(
-        "/home/anna_lanteri/data/ground_based_data/AGAGE/agage_cgo_ch4_monthly-baseline-20250123.nc"
+        "data/ground_based_data/AGAGE/agage_cgo_ch4_monthly-baseline-20250123.nc"
     )
 )
 

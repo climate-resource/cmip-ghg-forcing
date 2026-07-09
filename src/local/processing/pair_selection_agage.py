@@ -14,9 +14,8 @@ from local.processing.utils import (
     get_agage_files,
     get_sat_data,
     get_station_code,
-    plot_matching_data,
-    scatter_plot,
 )
+from local.processing.utils_plots import plot_matching_data, scatter_plot
 
 if __name__ == "__main__":
     gas = 'ch4'

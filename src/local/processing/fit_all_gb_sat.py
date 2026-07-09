@@ -10,12 +10,9 @@ from local.processing.utils import (
     get_all_matched_data,
     get_noaa_files,
     get_sat_data,
-    linear_fit,
-    linear_fit_lat,
-    plot_fit,
-    plot_fit_to_obs,
-    plot_residual,
 )
+from local.processing.utils_fits import linear_fit, linear_fit_lat
+from local.processing.utils_plots import plot_fit, plot_fit_to_obs, plot_residual
 
 if __name__ == "__main__":
     specie = "co2"

@@ -2,16 +2,12 @@
 Since flask data dominates, we test ML solutions with that
 """
 
-import numpy as np
-
 from local.processing.utils import (
     get_all_matched_data,
     get_noaa_flask_files,
     get_sat_data,
 )
 
-
-# TODO: explore lm stuff once you feel like it
 if __name__ == "__main__":
     gas = "ch4"
 

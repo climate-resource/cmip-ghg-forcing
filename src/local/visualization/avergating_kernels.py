@@ -13,20 +13,11 @@ sat_default = 1.0e20
 gas = "co2"
 sat_gas = f"x{gas}"
 
-if gas == "co2":
-    uppercase_gas = "CO2"
-elif gas == "ch4":
-    uppercase_gas = "CH4"
-else:
-    raise ValueError("gas_not_supported")
+plots_path = "plots/"
 
-home_path = "/home/anna_lanteri/"
-esgf_path = "/data/data--processed/output-bundles/v1.0.0/data/processed/esgf-ready/"
-plots_path = f"{home_path}/code/cmip-ghg-forcing/plots/"
-
-sat_path = "/home/anna_lanteri/data/satellite_data/OBS4MIPs/"
+sat_path = "data/satellite_data/OBS4MIPs/"
 sat_data = xr.open_dataset(
-    f"{sat_path}/200301_202312-C3S-L3_X{uppercase_gas}-GHG_PRODUCTS-MERGED-MERGED-OBS4MIPS-MERGED-v4.6.nc"
+    f"{sat_path}/200301_202312-C3S-L3_X{gas.upper()}-GHG_PRODUCTS-MERGED-MERGED-OBS4MIPS-MERGED-v4.6.nc"
 )
 
 var = 'vmr_profile_co2_apriori'

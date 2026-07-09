@@ -15,15 +15,14 @@ import xarray as xr
 from local.processing.utils import (
     get_sat_data,
     get_station_code,
-    plot_matching_data,
-    scatter_plot,
 )
+from local.processing.utils_plots import plot_matching_data, scatter_plot
 
 gas = "co2"
 sat_gas = "x" + gas
 
 data_path = Path(
-    f"/home/anna_lanteri/data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
+    f"data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
 )
 
 if __name__ == "__main__":

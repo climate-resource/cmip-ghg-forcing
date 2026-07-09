@@ -11,12 +11,9 @@ from local.processing.utils import (
     get_noaa_files,
     get_noaa_flask_files,
     get_sat_data,
-    linear_fit,
-    linear_fit_lat,
-    nonlinear_fit_lat,
-    plot_fit,
-    plot_fit_to_obs,
 )
+from local.processing.utils_fits import linear_fit, nonlinear_fit_lat
+from local.processing.utils_plots import plot_fit, plot_fit_to_obs
 
 if __name__ == "__main__":
     gas = "ch4"
@@ -75,7 +72,6 @@ if __name__ == "__main__":
     plot_fit(all_NOAA_flask_sat, all_NOAA_flask, sf_noaa,  gas, "NOAA_flask")
     plot_fit(all_sat, all_gb, sf, gas, "all")
 
-    exit()
 
     ## Fit dependent on lat
     a, b = nonlinear_fit_lat(

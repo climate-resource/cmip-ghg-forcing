@@ -18,12 +18,10 @@ from ecmwf.datastores import Client  # type: ignore
 client = Client()
 logging.basicConfig(level="INFO")
 
-
-base_url = "https://gml.noaa.gov/aftp/data/greenhouse_gases/"
-
-
 def NOAA_ground_based_data(download_path, config):
     """Download NOAA ground-based data"""
+    BASE_URL = "https://gml.noaa.gov/aftp/data/greenhouse_gases/"
+
     download_path = Path(download_path).expanduser().absolute()
     os.makedirs(download_path, exist_ok=True)
     print(f"Downloading to: {download_path!s}")
@@ -32,14 +30,14 @@ def NOAA_ground_based_data(download_path, config):
     folder = config["folder"]
     sampling = config["sampling"]
 
-    url = f"{base_url}{gas}/{folder}/surface/{gas}_surface-{sampling}_ccgg_netCDF.zip"
+    url = f"{BASE_URL}{gas}/{folder}/surface/{gas}_surface-{sampling}_ccgg_netCDF.zip"
 
     response = requests.get(url, timeout=10)
     print(f"Request URL: {url}")
     print(f"Response status code: {response.status_code}")
     response.raise_for_status()
 
-    url = f"{base_url}{gas}/{folder}/surface/{gas}_surface-{sampling}_ccgg_netCDF.zip"
+    url = f"{BASE_URL}{gas}/{folder}/surface/{gas}_surface-{sampling}_ccgg_netCDF.zip"
 
     response = requests.get(url, timeout=10)
     print(f"Request URL: {url}")

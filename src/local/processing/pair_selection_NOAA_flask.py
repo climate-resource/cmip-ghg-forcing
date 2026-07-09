@@ -12,13 +12,14 @@ import xarray as xr
 
 from local.processing.utils import (
     extract_ground_data,
+    filter_qc,
     get_sat_data,
     get_sat_data_at_ground_coords,
     get_scaling,
     get_station_code,
-    make_sat_times_mask,
     set_time_at_start_of_month,
 )
+from local.processing.utils_plots import make_sat_times_mask
 
 gas = "ch4"
 method = "flask"
@@ -27,41 +28,10 @@ gas = "ch4"
 method = "flask"
 
 data_path = Path(
-    f"/home/anna_lanteri/data/ground_based_data/NOAA/{gas}_surface-{method}_ccgg_netCDF/"
+    f"data/ground_based_data/NOAA/{gas}_surface-{method}_ccgg_netCDF/"
 )
 
-plots_path = "/home/anna_lanteri/code/cmip-ghg-forcing/plots/"
-
-def filter_qc(
-    ds,
-    filter_config,
-    qc_var="qcflag"
-):
-    """
-    Filter an xarray Dataset based on NOAA 3-character QC flags.
-    """
-    # Convert bytes -> unicode strings if needed
-    flags = ds[qc_var].astype(str)
-
-    mask = xr.ones_like(flags, dtype=bool)
-
-    if filter_config['reject']:
-        mask &= flags.str[0] == "."
-
-    if filter_config['selection']:
-        mask &= flags.str[1] == "."
-
-    if filter_config['information']:
-        mask &= flags.str[2] == "."
-
-    return ds.where(mask, drop=True)
-
-
-filter_config = {
-    'reject':True,
-    'selection':False,
-    'information':False,
-}
+plots_path = "plots/"
 
 def scatter_plot(gb, sat, gas, station_name):
     """Plot scatter plot ground vs sat"""
@@ -155,7 +125,7 @@ if __name__ == "__main__":
         gb = xr.open_dataset(file)
 
         gb["value"] = gb["value"].where(gb["value"] > 0, np.nan)
-        gb = filter_qc(gb, filter_config, qc_var="qcflag")
+        gb = filter_qc(gb, qc_var="qcflag")
 
         gb = set_time_at_start_of_month(gb)
 

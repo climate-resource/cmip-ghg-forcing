@@ -20,9 +20,9 @@ elif gas == "ch4":
 else:
     raise ValueError("gas_not_supported")
 
-plots_path = "/home/anna_lanteri/code/cmip-ghg-forcing/plots/"
+plots_path = "plots/"
 
-sat_path = "/home/anna_lanteri/data/satellite_data/OBS4MIPs/"
+sat_path = "data/satellite_data/OBS4MIPs/"
 sat_data = xr.open_dataset(
     f"{sat_path}/200301_202312-C3S-L3_X{uppercase_gas}-GHG_PRODUCTS-MERGED-MERGED-OBS4MIPS-MERGED-v4.6.nc"
 )

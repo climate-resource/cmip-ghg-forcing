@@ -12,9 +12,9 @@ import xarray as xr
 gas = "co2"
 
 data_path = Path(
-    f"/home/anna_lanteri/data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
+    f"data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
 )
-plots_path = "/home/anna_lanteri/code/cmip-ghg-forcing/plots/"
+plots_path = "plots/"
 
 # Mauna Loa, Hawaii, 01/1987
 # Mauna Kea, Hawaii, 12/2022

@@ -7,8 +7,8 @@ from pathlib import Path
 from local.download import download
 
 if __name__ == "__main__":
-    gb_download_path = Path("/home/anna_lanteri/data/ground_based_data/")
-    sat_download_path = Path("/home/anna_lanteri/data/satellite_data/")
+    gb_download_path = Path("data/ground_based_data/")
+    sat_download_path = Path("data/satellite_data/")
 
     gas = "co2"
 

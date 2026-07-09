@@ -4,34 +4,28 @@ Utils for processing data
 
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import xarray as xr
 
-plots_path = "/home/anna_lanteri/code/cmip-ghg-forcing/plots/"
+DATA_DIR = Path("data")
 
-#########################
-## DATA PROCESSING UTILS
-#########################
-sat_default = 1.0e20
+SAT_DIR = DATA_DIR / "satellite_data" / "OBS4MIPs"
+AGAGE_DIR = DATA_DIR / "ground_based_data" / "AGAGE"
+NOAA_DIR = DATA_DIR / "ground_based_data" / "NOAA"
 
+SAT_DEFAULT = 1.0e20
 
 def get_sat_data(gas:str):
     """Get sat data of given specie"""
-    sat_path = "/home/anna_lanteri/data/satellite_data/OBS4MIPs/"
     file_end = "-GHG_PRODUCTS-MERGED-MERGED-OBS4MIPS-MERGED-v4.6.nc"
 
     gas = "x" + gas
-    if gas == "xch4":
-        specie_file_name = "XCH4"
-    elif gas == "xco2":
-        specie_file_name = "XCO2"
 
     sat_data = xr.open_dataset(
-        f"{sat_path}/200301_202312-C3S-L3_{specie_file_name}{file_end}"
+        f"{SAT_DIR}/200301_202312-C3S-L3_{gas.upper()}{file_end}"
     )
-    sat_data[gas] = sat_data[gas].where(sat_data[gas] != sat_default, np.nan)
+    sat_data[gas] = sat_data[gas].where(sat_data[gas] != SAT_DEFAULT, np.nan)
     sat_data[gas] = sat_data[gas].where(sat_data[gas] > 0, np.nan)
 
     return sat_data
@@ -39,29 +33,24 @@ def get_sat_data(gas:str):
 
 def get_agage_files(gas:str):
     """Get AGAGE data for a given specie"""
-    agage_data_path = Path("/home/anna_lanteri/data/ground_based_data/AGAGE/")
-
-    agage_files = sorted(agage_data_path.glob("*" + gas + "*-20251230.nc"))
+    agage_files = sorted(AGAGE_DIR.glob("*" + gas + "*-20251230.nc"))
     if gas =='ch4':
         agage_files.append(
-            agage_data_path / f"agage_cgo_{gas}_monthly-baseline-20250123.nc"
+            AGAGE_DIR / f"agage_cgo_{gas}_monthly-baseline-20250123.nc"
         )
     return agage_files
 
 
 def get_noaa_files(gas:str):
     """Get NOAA data for a given specie"""
-    NOAA_data_path = Path(
-        f"/home/anna_lanteri/data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
-    )
-    return sorted(NOAA_data_path.glob(f"{gas}_*_MonthlyData.nc"))
+    return sorted(NOAA_DIR.glob(f"{gas}_*_MonthlyData.nc"))
 
 def get_noaa_flask_files(gas:str):
     """Get NOAA flask data for a given specie"""
     method = "flask"
 
     data_path = Path(
-        f"/home/anna_lanteri/data/ground_based_data/NOAA/{gas}_surface-{method}_ccgg_netCDF/"
+        f"data/ground_based_data/NOAA/{gas}_surface-{method}_ccgg_netCDF/"
     )
 
     return sorted(data_path.glob(f"{gas}_*_event.nc"))
@@ -91,12 +80,15 @@ def filter_qc(
     return ds.where(mask, drop=True)
 
 
+# This is our current decision.
+#  - We exclude of course rejected data
+#  - We keep non-background values
+#  - We exclude non-checked values, in case they would be rejected
 filter_config = {
     'reject':True,
     'selection':False,
-    'information':False,
+    'information':True,
 }
-
 
 
 def get_scaling(gas:str):
@@ -110,12 +102,14 @@ def get_scaling(gas:str):
     return scaling
 
 
-def get_matched_data(gb:xr.Dataset, sat:xr.Dataset, gas:str, flask:bool= False):
+# TODO: clean function, return the same type, split it into two functions
+def get_matched_data(gb:xr.Dataset, sat:xr.Dataset, gas:str):
     """Get matched data for one set of gb data"""
     scaling = get_scaling(gas)
+    sat_gas = "x" + gas
 
-    sat["x" + gas] = sat["x" + gas].where(sat["x" + gas] >= 0, np.nan)
-    sat["x" + gas] = sat["x" + gas].where(sat["x" + gas] != sat_default, np.nan)
+    sat[sat_gas] = sat[sat_gas].where(sat[sat_gas] >= 0, np.nan)
+    sat[sat_gas] = sat[sat_gas].where(sat[sat_gas] != SAT_DEFAULT, np.nan)
 
     if "mf" in gb:
         # AGAGE style
@@ -128,41 +122,14 @@ def get_matched_data(gb:xr.Dataset, sat:xr.Dataset, gas:str, flask:bool= False):
             sat_matched.squeeze(),
             station_lat,
         )
-    elif "value" in gb and not flask:
-        # NOAA gb style
+
+    elif "value" in gb:
         gb["value"] = gb["value"].where(gb["value"] >= 0, np.nan)
-
         lat_name = "site_latitude"
         station_lat = float(gb.attrs[lat_name])
 
         sat_ground = get_sat_data_at_ground_coords(gb, sat)
 
-        mask_ground = make_sat_times_mask(gb, sat_ground, gas)
-        gb_matched = gb["value"][mask_ground] / scaling
-        mask_sat = make_ground_times_mask(gb, sat_ground)
-        sat_matched = (
-            sat_ground["x" + gas][mask_sat].dropna(dim="time").squeeze().values
-        )
-        print("checking selection: should be the same")
-        print(sat_matched.size)
-        print(gb_matched.size)
-
-        return (
-            gb_matched.values,
-            sat_matched,
-            station_lat,
-        )
-    elif "value" in gb and flask:
-        # NOAA flask data
-        gb["value"] = gb["value"].where(gb["value"] > 0, np.nan)
-        gb = filter_qc(gb, filter_config, qc_var="qcflag")
-
-        lat_name = "site_latitude"
-        station_lat = float(gb.attrs[lat_name])
-
-        sat_ground = get_sat_data_at_ground_coords(gb, sat)
-
-        # Monthly mean of ground observations
         gb_monthly = (
             gb["value"]
             .assign_coords(time=gb["time"])
@@ -171,7 +138,7 @@ def get_matched_data(gb:xr.Dataset, sat:xr.Dataset, gas:str, flask:bool= False):
             / scaling
         )
 
-        sat_monthly = sat_ground["x" + gas]
+        sat_monthly = sat_ground[sat_gas]
 
         gb_monthly, sat_monthly = xr.align(
             gb_monthly,
@@ -210,7 +177,6 @@ def get_all_matched_data(files:list[str], sat:xr.Dataset, gas:str, flask:bool = 
     for file in files:
         gb = xr.open_dataset(file)
         if flask:
-            print('FLASK')
             gb = filter_qc(gb, filter_config)
         try:
             gb_matched, sat_matched, station_lat = get_matched_data(gb, sat, gas, flask)
@@ -231,23 +197,6 @@ def get_all_matched_data(files:list[str], sat:xr.Dataset, gas:str, flask:bool = 
     mask = np.isfinite(all_sat) & np.isfinite(all_gb)
 
     return all_sat[mask], all_gb[mask], all_lat[mask]
-
-
-def make_sat_times_mask(gb:xr.Dataset, sat:xr.Dataset, gas):
-    """Return mask of valid times with sat values"""
-    valid_sat_times = sat.time.values[~np.isnan(sat["x" + gas].values)]
-    gb_time = gb["time"]
-
-    return np.isin(gb_time, valid_sat_times)
-
-
-def make_ground_times_mask(gb, sat):
-    """Return mask of valid times with ground values"""
-    valid_ground_times = gb.time.values[~np.isnan(gb["time"].values)]
-    sat_time = sat["time"]
-
-    return np.isin(sat_time, valid_ground_times)
-
 
 def get_matching_data(gb, sat, gas):
     """Return matched satellite and ground observations."""
@@ -305,7 +254,7 @@ def extract_ground_data(gb:xr.Dataset, gas: str):
         values = gb["mf"].values / scaling
 
     elif "value" in gb:
-        # obs dimension style
+        # NOAA style
         times = gb["time"].values
         values = gb["value"].values / scaling
 
@@ -318,222 +267,3 @@ def extract_ground_data(gb:xr.Dataset, gas: str):
 def get_station_code(filename:str):
     """Return station code after first _"""
     return Path(filename).stem.split("_")[1]
-
-
-#########################
-## FIT UTILS
-#########################
-
-# What fits are we interested in?
-# We want to see what happens with a linear fit, as a baseline.
-# Then we want to increase complexity a little bit: we can take
-#   a dependency on lat, both linear and not, exp since
-#   looking at residuals it looks like there is some sort of x^4
-#    dependency.
-# Then I personally want to try some SUPER BASIC ml algorithms, I
-# am talking linear and non linear regressors.
-# A cool thing might be adding the averaging kernels at surface
-# information to the fit
-
-def linear_fit(gb:xr.Dataset, sat:xr.Dataset):
-    """
-    Fit:
-
-    gb = sf * sat
-    """
-    return np.sum(sat * gb) / np.sum(sat**2)
-
-
-def linear_fit_intercept(gb:xr.Dataset, sat:xr.Dataset):
-    """
-    Fit:
-
-    gb = sf * sat + inter
-    """
-    x = sat
-    y = gb
-
-    x_mean = np.mean(x)
-    y_mean = np.mean(y)
-
-    sf = np.sum((x - x_mean) * (y - y_mean)) / np.sum((x - x_mean) ** 2)
-    intercept = y_mean - sf * x_mean
-
-    return sf.values, intercept.values
-
-
-def linear_fit_lat(gb:xr.Dataset, sat:xr.Dataset, lat:xr.Dataset):
-    """
-    Fit:
-
-    gb = (a + b*lat) * sat
-    """
-    X = np.column_stack(
-        [
-            sat,
-            sat * lat,
-        ]
-    )
-
-    coef, *_ = np.linalg.lstsq(X, gb, rcond=None)
-
-    return coef
-
-
-def nonlinear_fit_lat(gb:xr.Dataset, sat:xr.Dataset, lat:xr.Dataset):
-    """
-    Fit:
-
-    gb = (a + b*lat) * sat
-    """
-    X = np.column_stack(
-        [
-            sat,
-            sat * np.pow(lat, 3),
-        ]
-    )
-
-    coef, *_ = np.linalg.lstsq(X, gb, rcond=None)
-
-    return coef
-#########################
-## PLOT UTILS
-#########################
-
-
-def plot_fit(sat:xr.Dataset, gb:xr.Dataset, sf:float, gas:str, station_name:str):
-    """Plot the fit against scatterplot"""
-    if gas == "co2":
-        uppercase_gas = "CO2"
-    elif gas == "ch4":
-        uppercase_gas = "CH4"
-    else:
-        raise ValueError("gas_not_supported")
-
-    plt.scatter(sat, gb, label=f"measurements: {gb.size}", alpha=0.2)
-
-    x = np.linspace(sat.min(), sat.max(), 100)
-    plt.plot(x, sf * x, "r-", label=f"fit: gb = {sf} * sat")
-
-    plt.xlabel(f"Satellite X{uppercase_gas}")
-    plt.ylabel(f"{station_name} {uppercase_gas}")
-    plt.legend()
-    plt.grid(True)
-
-    plt.savefig(f"{plots_path}{station_name}_vs_sat_fit_{gas}.png", dpi=300)
-    plt.close()
-
-
-def plot_fit_intercept(sat:xr.Dataset, gb:xr.Dataset, sf:float, intercept:float, gas:str, station_name:str):  # noqa: E501, PLR0913
-    """Plot the fit with the intercept"""
-    if gas == "co2":
-        uppercase_gas = "CO2"
-    elif gas == "ch4":
-        uppercase_gas = "CH4"
-    else:
-        raise ValueError("gas_not_supported")
-
-    plt.scatter(sat, gb, label="measurements")
-
-    x = np.linspace(sat.min(), sat.max(), 100)
-    y = sf * x + intercept
-
-    plt.plot(
-        x,
-        y,
-        "r-",
-        label=f"fit: gb = {sf:.3f} * sat + {intercept:.3f}",
-    )
-
-    plt.xlabel(f"Satellite X{uppercase_gas}")
-    plt.ylabel(f"{station_name} {uppercase_gas}")
-    plt.legend()
-    plt.grid(True)
-
-    plt.savefig(f"{plots_path}{station_name}_vs_sat_fit_{gas}.png", dpi=300)
-    plt.close()
-
-
-def plot_fit_to_obs(obs, fit, gas, title="observed_vs_fitted_latfit"):
-    """Plot fit against observations"""
-    print('uhhhh')
-    print(gas)
-    plt.figure()
-    plt.scatter(
-        obs,
-        fit,
-        s=5,
-        alpha=0.5,
-    )
-    lims = [
-        min(obs.min(), fit.min()),
-        max(obs.max(), fit.max()),
-    ]
-    plt.plot(
-        lims,
-        lims,
-        "k--",
-    )
-    plt.xlabel("Observed GB")
-    plt.ylabel("Fitted GB")
-    plt.savefig(
-        f"{plots_path}{title}_{gas}.png",
-        dpi=300,
-    )
-    plt.tight_layout()
-    plt.close()
-
-
-def plot_residual(all_gb, all_sat, all_lat, sf, title_appendix):
-    """Plot residuals dependence on latitude"""
-    residual_all = all_gb - sf * all_sat
-
-    plt.scatter(all_lat, residual_all)
-    plt.xlabel("Latitude")
-    plt.ylabel("Residual")
-    plt.savefig(f"{plots_path}residuals_lineat_fit_{title_appendix}.png", dpi=300)
-    plt.close()
-
-def scatter_plot(gb, sat, gas, station_name):
-    """Plot scatter plot ground vs sat"""
-    gb["value"] = gb["value"].where(gb["value"] >= 0, np.nan)
-    sat[f"x{gas}"] = sat[f"x{gas}"].where(sat[f"x{gas}"] >= 0, np.nan)
-
-    gb_matched, sat_matched = get_matching_data(gb, sat, gas)
-
-    plt.scatter(gb_matched, sat_matched, alpha=0.7)
-
-    plt.xlabel(f"{station_name} {gas}")
-    plt.ylabel(f"Satellite x{gas}")
-    plt.title(f"Satellite vs {station_name} {gas}")
-    plt.grid(True)
-    plt.savefig(f"{plots_path}sat_vs_AGAGE_{station_name}_scatter_{gas}.png", dpi=300)
-    plt.close()
-
-def plot_matching_data(gb, sat, gas, station_name):
-    """Plot matching points in over time"""
-    scaling = get_scaling(gas)
-
-    sat = get_sat_data_at_ground_coords(gb, sat)
-
-    mask = make_sat_times_mask(gb, sat, gas)
-
-    gb_time = gb["time"][mask]
-    gb_gas = gb["value"][mask] / scaling
-
-    sat[f"x{gas}"].plot(
-        label=f"sat over {station_name} coords",
-        marker="o",
-        linestyle="None",
-    )
-    plt.plot(
-        gb_time,
-        gb_gas,
-        label=f"{station_name}",
-        marker="o",
-        linestyle="None",
-    )
-    plt.legend()
-    plt.title(f"Comparing OBS4MIPs over {station_name} coords and ground based data")
-    plt.savefig(f"{plots_path}sat_over_{station_name}_and_gb_AGAGE_{gas}.png", format="png")
-    plt.close()

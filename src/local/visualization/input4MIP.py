@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 import xarray as xr
 
 home_path = "/home/anna_lanteri/"
-plots_path = f"{home_path}/code/cmip-ghg-forcing/plots/"
+plots_path = "plots/"
 # Without any satellite driven correction
 path_input4mip = f"{home_path}/data/data--processed/output-bundles/v1.0.0/data/processed/esgf-ready/input4MIPs/CMIP7/CMIP/CR/CR-CMIP-1-0-0/"  # noqa: E501
 path_base_zonal_ch4 = f"{path_input4mip}/atmos/mon/ch4/gnz/v20250228/"
