@@ -384,15 +384,16 @@ def plot_zonal_trends_gb(files, gas, output_file):
 
     for file in files:
         ds = xr.open_dataset(file)
-        ds["value"] = ds["value"].where(ds["value"] >= 0, np.nan)
 
         if "mf" in ds:
             lat_name = "inlet_latitude"
-            print('ahhhh')
             var_name = 'mf'
+            ds[var_name] = ds[var_name].where(ds[var_name] >= 0, np.nan)
+
         elif "value" in ds:
             lat_name = "site_latitude"
             var_name = 'value'
+            ds[var_name] = ds[var_name].where(ds[var_name] >= 0, np.nan)
             ds = ds.set_coords("time")
             ds = ds.swap_dims({"obs": "time"})
 
@@ -401,7 +402,7 @@ def plot_zonal_trends_gb(files, gas, output_file):
 
         datasets.append(ds)
 
-    combined = xr.concat(datasets, dim="station_latitude")
+    combined = xr.concat(datasets, dim="station_latitude", join="outer")
     combined = combined.sortby("station_latitude")
 
     fig, ax = plt.subplots(figsize=(12, 5))

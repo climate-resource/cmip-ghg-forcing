@@ -1,55 +1,54 @@
 """
-Plotting trends for CH4 for all ground based observation stations from NOAA
+Plotting trends and locations for all ground based observation stations from NOAA
+
+* Mauna Loa, Hawaii, 01/1987
+* Mauna Kea, Hawaii, 12/2022
+* American Samoa, 04/2025
+* Utqiaġvik, Alaska, 04/1987
 
 """
 
-from pathlib import Path
+import argparse
 
-import matplotlib.pyplot as plt
-import numpy as np
-import xarray as xr
-
-gas = "co2"
-
-data_path = Path(
-    f"data/ground_based_data/NOAA/{gas}_surface-insitu_ccgg_netCDF/"
+from local.processing.utils import get_noaa_gb_files
+from local.processing.utils_plots import (
+    plot_station_locations,
+    plot_trends,
+    plot_zonal_trends,
 )
-plots_path = "plots/"
 
-# Mauna Loa, Hawaii, 01/1987
-# Mauna Kea, Hawaii, 12/2022
-# American Samoa, 04/2025
-# Utqiaġvik, Alaska, 04/1987
+parser = argparse.ArgumentParser()
 
-def plot_trends(files, title, save_file):
-    """Plot trends of NOAA ground based obs"""
-    fig, ax = plt.subplots()
+parser.add_argument("--gas")
+parser.add_argument("--trends", action="store_true")
+parser.add_argument("--locations", action="store_true")
+parser.add_argument("--zonal", action="store_true")
 
-    for file in files:
-        ds = xr.open_dataset(file)
-        ds["value"] = ds["value"].where(ds["value"] >= 0, np.nan)
+args = parser.parse_args()
 
-        # Plot the line and get its color
-        line, = ax.plot(ds["time"], ds["value"], label=file.stem)
-        color = line.get_color()
+gas = args.gas
 
-        # Use the same color for the uncertainty band
-        ax.fill_between(
-            ds["time"],
-            ds["value"] - ds["value_std_dev"],
-            ds["value"] + ds["value_std_dev"],
-            color=color,
-            alpha=0.2,
+gb_files = get_noaa_gb_files(gas)
+
+# Plot the trends in time of all datasets
+if args.trends:
+    plot_trends(gb_files,
+            f"Trends of ground based datasets for {gas}",
+             f"NOAA_gb_trends_{gas}",
+             flask = False)
+
+if args.locations:
+    plot_station_locations(
+        gb_files,
+        'Locations of NOAA gb stations',
+        f"NOAA_gb_locations_{gas}"
         )
 
-    ax.legend()
-    ax.set_title(title)
 
-    fig.savefig(f"{plots_path}{save_file}.png", dpi=300, bbox_inches="tight")
-    plt.close(fig)
-
-
-files = sorted(data_path.glob(f"{gas}_*_MonthlyData.nc"))
-print(len(files))
-
-plot_trends(files, title="Ground based obs", save_file="NOAA_gb_trends")
+# Plot the trends over latitude and time
+if args.zonal:
+    plot_zonal_trends(
+        gb_files,
+        gas,
+        f"NOAA_gb_zonal_trends_{gas}",
+    )

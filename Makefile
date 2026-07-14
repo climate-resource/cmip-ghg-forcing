@@ -33,7 +33,9 @@ virtual-environment:  ## update virtual environment, create a new one if it does
 
 .PHONY: plot-raw-data
 plot-raw-data: # run all scripts that plot the raw input data to generate plots
-	pixi run python3 src/local/visualization/AGAGE_data.py
-#	pixi run python3 src/local/visualization/NOAA_data.py --gas
-#	pixi run python3 src/local/visualization/NOAA_flask.py --gas
+	pixi run python3 src/local/visualization/AGAGE_data.py --gas 'ch4' --trends --locations --zonal
+	pixi run python3 src/local/visualization/NOAA_data.py --gas 'ch4' --trends --locations --zonal
+	pixi run python3 src/local/visualization/NOAA_data.py --gas 'co2' --trends --locations --zonal
+	pixi run python3 src/local/visualization/NOAA_flask.py --gas 'ch4' --trends --locations --trajectories --zonal
+	pixi run python3 src/local/visualization/NOAA_flask.py --gas 'co2' --trends --locations --trajectories --zonal
 	 
