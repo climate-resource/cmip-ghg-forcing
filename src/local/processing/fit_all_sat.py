@@ -5,7 +5,7 @@ Calculate scaling factor for all ground based datasets and flask data
 
 import numpy as np
 
-from local.processing.utils import (
+from local.processing.utils_old import (
     get_agage_files,
     get_all_matched_data,
     get_noaa_files,
@@ -33,31 +33,28 @@ if __name__ == "__main__":
         noaa_flask_files, sat_data, gas, flask=True
     )
 
-    # Bet this could be more elegant,
-    # but basically we don't have agage data for co2
     if gas == 'ch4':
-        all_sat = np.concatenate([all_AGAGE_sat, all_NOAA_gb_sat, all_NOAA_flask_sat])
-        all_gb = np.concatenate([all_AGAGE_gb, all_NOAA_gb, all_NOAA_flask])
-        all_lat = np.concatenate([all_AGAGE_lat, all_NOAA_gb_lat, all_NOAA_flask_lat])
+        data_sets_sat = [all_AGAGE_sat, all_NOAA_gb_sat, all_NOAA_flask_sat]
+        data_sets_gb = [all_AGAGE_gb, all_NOAA_gb, all_NOAA_flask]
+        data_sets_lat = [all_AGAGE_lat, all_NOAA_gb_lat, all_NOAA_flask_lat]
+    elif gas == 'co2':
+        data_sets_sat = [all_NOAA_gb_sat, all_NOAA_flask_sat]
+        data_sets_gb = [all_NOAA_gb, all_NOAA_flask]
+        data_sets_lat = [all_NOAA_gb_lat, all_NOAA_flask_lat]
 
-        mask = np.isfinite(all_sat) & np.isfinite(all_gb)
-        all_sat = all_sat[mask]
-        all_gb = all_gb[mask]
-        all_lat = all_lat[mask]
+    all_sat = np.concatenate(data_sets_sat)
+    all_gb = np.concatenate(data_sets_gb)
+    all_lat = np.concatenate(data_sets_lat)
 
-        #sf_agage = linear_fit(all_AGAGE_gb, all_AGAGE_sat)
-        #print(f"Global scaling factor for AGAGE = {sf_agage}")
-        #plot_fit(all_AGAGE_sat, all_AGAGE_gb, sf_agage, gas, "AGAGE_all")
-    else:
-        all_sat = np.concatenate([all_NOAA_gb_sat, all_NOAA_flask_sat])
-        all_gb = np.concatenate([all_NOAA_gb, all_NOAA_flask])
-        all_lat = np.concatenate([all_NOAA_gb_lat, all_NOAA_flask_lat])
+    mask = np.isfinite(all_sat) & np.isfinite(all_gb)
+    all_sat = all_sat[mask]
+    all_gb = all_gb[mask]
+    all_lat = all_lat[mask]
 
-        mask = np.isfinite(all_sat) & np.isfinite(all_gb)
-        all_sat = all_sat[mask]
-        all_gb = all_gb[mask]
-        all_lat = all_lat[mask]
-
+    if gas == 'ch4':
+        sf_agage = linear_fit(all_AGAGE_gb, all_AGAGE_sat)
+        print(f"Global scaling factor for AGAGE = {sf_agage}")
+        plot_fit(all_AGAGE_sat, all_AGAGE_gb, sf_agage, gas, "AGAGE_all")
 
     ## Linear fits
     sf_noaa = linear_fit(all_NOAA_gb, all_NOAA_gb_sat)

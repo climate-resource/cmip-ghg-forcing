@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from local.processing.utils import (
+from local.processing.utils_old import (
     extract_ground_data,
     filter_qc,
     get_sat_data,
@@ -79,6 +79,8 @@ def plot_matching_data(gb, sat, gas, station_name):
 
 def get_matching_data(gb, sat, gas):
     """Return matched monthly-mean ground and satellite observations."""
+    # TODO This is incorrect! we match sat to the attr lon lat instead of the 
+    # measurement lon lat variables
     sat_ground = get_sat_data_at_ground_coords(gb, sat)
 
     gb_times, gb_values = extract_ground_data(gb, gas)

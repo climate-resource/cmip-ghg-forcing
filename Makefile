@@ -30,3 +30,10 @@ pre-commit:  ## run pre-commit on all files in the repository
 virtual-environment:  ## update virtual environment, create a new one if it doesn't already exist
 	pixi install
 	pixi run pre-commit install
+
+.PHONY: plot-raw-data
+plot-raw-data: # run all scripts that plot the raw input data to generate plots
+	pixi run python3 src/local/visualization/AGAGE_data.py
+#	pixi run python3 src/local/visualization/NOAA_data.py --gas
+#	pixi run python3 src/local/visualization/NOAA_flask.py --gas
+	 

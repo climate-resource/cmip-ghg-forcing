@@ -1,8 +1,7 @@
 """
-Since flask data dominates, we test ML solutions with that
-"""
+Fitting flask data"""
 
-from local.processing.utils import (
+from local.processing.utils_old import (
     get_all_matched_data,
     get_noaa_flask_files,
     get_sat_data,
@@ -17,3 +16,5 @@ if __name__ == "__main__":
     all_NOAA_flask_sat, all_NOAA_flask, all_NOAA_flask_lat = get_all_matched_data(
         noaa_flask_files, sat_data, gas, flask=True
     )
+
+    
