@@ -6,6 +6,11 @@ Fit a linear scaling factor (ground = sf * satellite) between paired
 ground-based and satellite data, using scikit-learn. Run separately on
 each paired dataset, and once more on all of them pooled together.
 
+Follows the same train/test split and evaluation strategy as the other
+fit_*.py scripts (see local.processing.utils_fits): fit on a training
+split, report weighted RMSE/R2/MAE on both train and a held-out test
+split, and plot performance on the test split only.
+
 """
 
 from pathlib import Path
@@ -15,6 +20,7 @@ import xarray as xr
 from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
+from local.processing.utils_fits import evaluate, print_metrics, split_paired
 from local.processing.utils_plots import PLOTS_DIR
 
 PAIRED_DIR = Path("data/paired")
@@ -43,6 +49,11 @@ def fit_linear(paired: xr.Dataset):
     return model.coef_[0]
 
 
+def predict(sf: float, paired: xr.Dataset):
+    """Predicted ground values for a fitted scaling factor."""
+    return sf * paired["satellite"].to_numpy()
+
+
 def plot_fit(paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name: str):
     """Scatter plot of paired data with the fitted scaling line overlaid.
 
@@ -67,6 +78,21 @@ def plot_fit(paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name
     plt.close()
 
 
+def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str):
+    """Split, fit, evaluate on train/test, and plot the test set."""
+    train, test = split_paired(paired)
+    sf = fit_linear(train)
+
+    train_metrics = evaluate(train["ground"], predict(sf, train), train["weight"])
+    test_metrics = evaluate(test["ground"], predict(sf, test), test["weight"])
+
+    print(f"{name}: scaling factor = {sf:.4f}")
+    print_metrics("train", train_metrics)
+    print_metrics("test", test_metrics)
+
+    plot_fit(test, sf, gas, f"Linear fit: {name} ({gas}, test set)", save_file_name)
+
+
 if __name__ == "__main__":
     gas = "ch4"
 
@@ -76,19 +102,7 @@ if __name__ == "__main__":
     }
 
     for name, paired in paired_datasets.items():
-        sf = fit_linear(paired)
-        print(f"{name}: scaling factor = {sf:.4f}")
-        plot_fit(
-            paired, sf, gas, f"Linear fit: {name} ({gas})", f"fit_linear_{name}_{gas}"
-        )
+        fit_and_report(paired, gas, name, f"fit_linear_{name}_{gas}")
 
     combined = xr.concat(paired_datasets.values(), dim="points")
-    sf_combined = fit_linear(combined)
-    print(f"All datasets combined: scaling factor = {sf_combined:.4f}")
-    plot_fit(
-        combined,
-        sf_combined,
-        gas,
-        f"Linear fit: all datasets combined ({gas})",
-        f"fit_linear_all_{gas}",
-    )
+    fit_and_report(combined, gas, "all datasets combined", f"fit_linear_all_{gas}")

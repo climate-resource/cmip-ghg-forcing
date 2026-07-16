@@ -7,6 +7,11 @@ ground = (a + b*lat) * satellite, between paired ground-based and
 satellite data, using scikit-learn. Run separately on each paired
 dataset, and once more on all of them pooled together.
 
+Follows the same train/test split and evaluation strategy as the other
+fit_*.py scripts (see local.processing.utils_fits): fit on a training
+split, report weighted RMSE/R2/MAE on both train and a held-out test
+split, and plot performance on the test split only.
+
 """
 
 from pathlib import Path
@@ -16,6 +21,7 @@ import xarray as xr
 from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
+from local.processing.utils_fits import evaluate, print_metrics, split_paired
 from local.processing.utils_plots import PLOTS_DIR
 
 PAIRED_DIR = Path("data/paired")
@@ -47,6 +53,13 @@ def fit_linear_lat(paired: xr.Dataset):
     return a, b
 
 
+def predict(a: float, b: float, paired: xr.Dataset):
+    """Predicted ground values for a fitted (a, b)."""
+    sat = paired["satellite"].to_numpy()
+    lat = paired["lat"].to_numpy()
+    return (a + b * lat) * sat
+
+
 def plot_fit(  # noqa: PLR0913
     paired: xr.Dataset, a: float, b: float, gas: str, title: str, save_file_name: str
 ):
@@ -55,12 +68,9 @@ def plot_fit(  # noqa: PLR0913
     Point opacity is proportional to paired["weight"], so poorly-covered
     points fade out.
     """
-    sat = paired["satellite"].to_numpy()
-    lat = paired["lat"].to_numpy()
     y = paired["ground"].to_numpy()
     alpha = paired["weight"].to_numpy()
-
-    fitted = (a + b * lat) * sat
+    fitted = predict(a, b, paired)
 
     plt.scatter(y, fitted, alpha=alpha, label=f"paired data (n={len(y)})")
 
@@ -76,6 +86,21 @@ def plot_fit(  # noqa: PLR0913
     plt.close()
 
 
+def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str):
+    """Split, fit, evaluate on train/test, and plot the test set."""
+    train, test = split_paired(paired)
+    a, b = fit_linear_lat(train)
+
+    train_metrics = evaluate(train["ground"], predict(a, b, train), train["weight"])
+    test_metrics = evaluate(test["ground"], predict(a, b, test), test["weight"])
+
+    print(f"{name}: sf(lat) = {a:.4f} + {b:.6f} * lat")
+    print_metrics("train", train_metrics)
+    print_metrics("test", test_metrics)
+
+    plot_fit(test, a, b, gas, f"Linear lat fit: {name} ({gas}, test set)", save_file_name)
+
+
 if __name__ == "__main__":
     gas = "ch4"
 
@@ -85,25 +110,7 @@ if __name__ == "__main__":
     }
 
     for name, paired in paired_datasets.items():
-        a, b = fit_linear_lat(paired)
-        print(f"{name}: sf(lat) = {a:.4f} + {b:.6f} * lat")
-        plot_fit(
-            paired,
-            a,
-            b,
-            gas,
-            f"Linear lat fit: {name} ({gas})",
-            f"fit_linear_lat_{name}_{gas}",
-        )
+        fit_and_report(paired, gas, name, f"fit_linear_lat_{name}_{gas}")
 
     combined = xr.concat(paired_datasets.values(), dim="points")
-    a_combined, b_combined = fit_linear_lat(combined)
-    print(f"All datasets combined: sf(lat) = {a_combined:.4f} + {b_combined:.6f} * lat")
-    plot_fit(
-        combined,
-        a_combined,
-        b_combined,
-        gas,
-        f"Linear lat fit: all datasets combined ({gas})",
-        f"fit_linear_lat_all_{gas}",
-    )
+    fit_and_report(combined, gas, "all datasets combined", f"fit_linear_lat_all_{gas}")

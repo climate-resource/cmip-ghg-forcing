@@ -12,6 +12,11 @@ amplitude and phase, instead of assuming where in the year the peak
 falls. Run separately on each paired dataset, and once more on all of
 them pooled together.
 
+Follows the same train/test split and evaluation strategy as the other
+fit_*.py scripts (see local.processing.utils_fits): fit on a training
+split, report weighted RMSE/R2/MAE on both train and a held-out test
+split, and plot performance on the test split only.
+
 """
 
 from pathlib import Path
@@ -22,6 +27,7 @@ from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
 from local.processing.utils import seasonal_angle, seasonal_peak
+from local.processing.utils_fits import evaluate, print_metrics, split_paired
 from local.processing.utils_plots import PLOTS_DIR
 
 PAIRED_DIR = Path("data/paired")
@@ -53,6 +59,13 @@ def fit_linear_seasonal(paired: xr.Dataset):
     return a, c, b
 
 
+def predict(a: float, c: float, b: float, paired: xr.Dataset):
+    """Predicted ground values for a fitted (a, c, b)."""
+    sat = paired["satellite"].to_numpy()
+    angle = seasonal_angle(paired["time"].to_numpy())
+    return (a * np.sin(angle) + c * np.cos(angle) + b) * sat
+
+
 def plot_fit(  # noqa: PLR0913
     paired: xr.Dataset,
     a: float,
@@ -67,12 +80,9 @@ def plot_fit(  # noqa: PLR0913
     Point opacity is proportional to paired["weight"], so poorly-covered
     points fade out.
     """
-    sat = paired["satellite"].to_numpy()
-    angle = seasonal_angle(paired["time"].to_numpy())
     y = paired["ground"].to_numpy()
     alpha = paired["weight"].to_numpy()
-
-    fitted = (a * np.sin(angle) + c * np.cos(angle) + b) * sat
+    fitted = predict(a, c, b, paired)
 
     plt.scatter(y, fitted, alpha=alpha, label=f"paired data (n={len(y)})")
 
@@ -88,6 +98,27 @@ def plot_fit(  # noqa: PLR0913
     plt.close()
 
 
+def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str):
+    """Split, fit, evaluate on train/test, and plot the test set."""
+    train, test = split_paired(paired)
+    a, c, b = fit_linear_seasonal(train)
+    amplitude, peak_month = seasonal_peak(a, c)
+
+    train_metrics = evaluate(train["ground"], predict(a, c, b, train), train["weight"])
+    test_metrics = evaluate(test["ground"], predict(a, c, b, test), test["weight"])
+
+    print(
+        f"{name}: sf = {a:.4f}*sin + {c:.4f}*cos + {b:.4f} "
+        f"(amplitude {amplitude:.4f}, peak month {peak_month:.1f})"
+    )
+    print_metrics("train", train_metrics)
+    print_metrics("test", test_metrics)
+
+    plot_fit(
+        test, a, c, b, gas, f"Linear seasonal fit: {name} ({gas}, test set)", save_file_name
+    )
+
+
 if __name__ == "__main__":
     gas = "ch4"
 
@@ -97,36 +128,9 @@ if __name__ == "__main__":
     }
 
     for name, paired in paired_datasets.items():
-        a, c, b = fit_linear_seasonal(paired)
-        amplitude, peak_month = seasonal_peak(a, c)
-        print(
-            f"{name}: sf = {a:.4f}*sin + {c:.4f}*cos + {b:.4f} "
-            f"(amplitude {amplitude:.4f}, peak month {peak_month:.1f})"
-        )
-        plot_fit(
-            paired,
-            a,
-            c,
-            b,
-            gas,
-            f"Linear seasonal fit: {name} ({gas})",
-            f"fit_linear_seasonal_{name}_{gas}",
-        )
+        fit_and_report(paired, gas, name, f"fit_linear_seasonal_{name}_{gas}")
 
     combined = xr.concat(paired_datasets.values(), dim="points")
-    a_combined, c_combined, b_combined = fit_linear_seasonal(combined)
-    amplitude_combined, peak_month_combined = seasonal_peak(a_combined, c_combined)
-    print(
-        f"All datasets combined: sf = {a_combined:.4f}*sin + {c_combined:.4f}*cos "
-        f"+ {b_combined:.4f} "
-        f"(amplitude {amplitude_combined:.4f}, peak month {peak_month_combined:.1f})"
-    )
-    plot_fit(
-        combined,
-        a_combined,
-        c_combined,
-        b_combined,
-        gas,
-        f"Linear seasonal fit: all datasets combined ({gas})",
-        f"fit_linear_seasonal_all_{gas}",
+    fit_and_report(
+        combined, gas, "all datasets combined", f"fit_linear_seasonal_all_{gas}"
     )

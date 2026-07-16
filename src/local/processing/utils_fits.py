@@ -1,79 +1,42 @@
 """
-Utils for fitting data
+Shared train/test split and evaluation utilities for the fit_*.py scripts.
+
+Every fit script splits its paired data the same way and reports the
+same metrics, so results are directly comparable across fit types.
 """
 
 import numpy as np
 import xarray as xr
+from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
+from sklearn.model_selection import train_test_split
 
-# What fits are we interested in?
-# We want to see what happens with a linear fit, as a baseline.
-# Then we want to increase complexity a little bit: we can take
-#   a dependency on lat, both linear and not, exp since
-#   looking at residuals it looks like there is some sort of x^4
-#    dependency.
-# Then I personally want to try some SUPER BASIC ml algorithms, I
-# am talking linear and non linear regressors.
-# A cool thing might be adding the averaging kernels at surface
-# information to the fit
+RANDOM_STATE = 0
 
-def linear_fit(gb:xr.Dataset, sat:xr.Dataset):
+
+def split_paired(paired: xr.Dataset, test_size: float = 0.2):
+    """Split a paired dataset's points into train/test subsets.
+
+    Uses a fixed random_state so every fit script splits the same way.
     """
-    Fit:
-
-    gb = sf * sat
-    """
-    return np.sum(sat * gb) / np.sum(sat**2)
-
-
-def linear_fit_intercept(gb:xr.Dataset, sat:xr.Dataset):
-    """
-    Fit:
-
-    gb = sf * sat + inter
-    """
-    x = sat
-    y = gb
-
-    x_mean = np.mean(x)
-    y_mean = np.mean(y)
-
-    sf = np.sum((x - x_mean) * (y - y_mean)) / np.sum((x - x_mean) ** 2)
-    intercept = y_mean - sf * x_mean
-
-    return sf.values, intercept.values
-
-
-def linear_fit_lat(gb:xr.Dataset, sat:xr.Dataset, lat:xr.Dataset):
-    """
-    Fit:
-
-    gb = (a + b*lat) * sat
-    """
-    X = np.column_stack(
-        [
-            sat,
-            sat * lat,
-        ]
+    n = paired.sizes["points"]
+    train_idx, test_idx = train_test_split(
+        np.arange(n), test_size=test_size, random_state=RANDOM_STATE
     )
-
-    coef, *_ = np.linalg.lstsq(X, gb, rcond=None)
-
-    return coef
+    return paired.isel(points=train_idx), paired.isel(points=test_idx)
 
 
-def nonlinear_fit_lat(gb:xr.Dataset, sat:xr.Dataset, lat:xr.Dataset):
-    """
-    Fit:
+def evaluate(y_true, y_pred, weight):
+    """Weighted RMSE, R2 and MAE -- the shared metrics for all fits."""
+    return {
+        "rmse": root_mean_squared_error(y_true, y_pred, sample_weight=weight),
+        "r2": r2_score(y_true, y_pred, sample_weight=weight),
+        "mae": mean_absolute_error(y_true, y_pred, sample_weight=weight),
+    }
 
-    gb = (a + b*lat) * sat
-    """
-    X = np.column_stack(
-        [
-            sat,
-            sat * np.pow(lat, 3),
-        ]
+
+def print_metrics(name: str, metrics: dict):
+    """Consistent one-line metric printout."""
+    print(
+        f"  {name}: RMSE={metrics['rmse']:.3e}  "
+        f"R2={metrics['r2']:.4f}  MAE={metrics['mae']:.3e}"
     )
-
-    coef, *_ = np.linalg.lstsq(X, gb, rcond=None)
-
-    return coef
