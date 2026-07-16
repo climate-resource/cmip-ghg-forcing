@@ -1,6 +1,7 @@
 """
 Utils for plotting data
 """
+
 from pathlib import Path
 
 import cartopy.crs as ccrs
@@ -18,8 +19,10 @@ from local.processing.utils_old import (
 )
 
 PLOTS_DIR = Path("plots/")
+PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-def plot_fit(sat:xr.Dataset, gb:xr.Dataset, sf:float, gas:str, station_name:str):
+
+def plot_fit(sat: xr.Dataset, gb: xr.Dataset, sf: float, gas: str, station_name: str):
     """Plot the fit against scatterplot"""
     plt.scatter(sat, gb, label=f"measurements: {gb.size}", alpha=0.2)
 
@@ -35,7 +38,14 @@ def plot_fit(sat:xr.Dataset, gb:xr.Dataset, sf:float, gas:str, station_name:str)
     plt.close()
 
 
-def plot_fit_intercept(sat:xr.Dataset, gb:xr.Dataset, sf:float, intercept:float, gas:str, station_name:str):  # noqa: E501, PLR0913
+def plot_fit_intercept(  # noqa: PLR0913
+    sat: xr.Dataset,
+    gb: xr.Dataset,
+    sf: float,
+    intercept: float,
+    gas: str,
+    station_name: str,
+):
     """Plot the fit with the intercept"""
     plt.scatter(sat, gb, label="measurements")
 
@@ -60,7 +70,7 @@ def plot_fit_intercept(sat:xr.Dataset, gb:xr.Dataset, sf:float, intercept:float,
 
 def plot_fit_to_obs(obs, fit, gas, title="observed_vs_fitted_latfit"):
     """Plot fit against observations"""
-    print('uhhhh')
+    print("uhhhh")
     print(gas)
     plt.figure()
     plt.scatter(
@@ -98,6 +108,7 @@ def plot_residual(all_gb, all_sat, all_lat, sf, title_appendix):
     plt.savefig(f"{PLOTS_DIR}residuals_lineat_fit_{title_appendix}.png", dpi=300)
     plt.close()
 
+
 def scatter_plot(gb, sat, gas, station_name):
     """Plot scatter plot ground vs sat"""
     gb["value"] = gb["value"].where(gb["value"] >= 0, np.nan)
@@ -112,6 +123,7 @@ def scatter_plot(gb, sat, gas, station_name):
     plt.grid(True)
     plt.savefig(f"{PLOTS_DIR}sat_vs_AGAGE_{station_name}_scatter_{gas}.png", dpi=300)
     plt.close()
+
 
 def plot_matching_data(gb, sat, gas, station_name):
     """Plot matching points in over time"""
@@ -140,10 +152,11 @@ def plot_matching_data(gb, sat, gas, station_name):
     plt.title(f"Comparing OBS4MIPs over {station_name} coords and ground based data")
     plt.savefig(
         f"{PLOTS_DIR}sat_over_{station_name}_and_gb_AGAGE_{gas}.png", format="png"
-        )
+    )
     plt.close()
 
-def make_sat_times_mask(gb:xr.Dataset, sat:xr.Dataset, gas):
+
+def make_sat_times_mask(gb: xr.Dataset, sat: xr.Dataset, gas):
     """Return mask of valid times with sat values"""
     valid_sat_times = sat.time.values[~np.isnan(sat["x" + gas].values)]
     gb_time = gb["time"]
@@ -153,14 +166,15 @@ def make_sat_times_mask(gb:xr.Dataset, sat:xr.Dataset, gas):
 
 ## CLEAN UP
 
-def plot_trends(files:list[str], title:str, save_file:str, flask:bool):
+
+def plot_trends(files: list[str], title: str, save_file: str, flask: bool):
     """Plot trends obs"""
     fig, ax = plt.subplots()
 
     for file in files:
         ds = xr.open_dataset(file)
         if "value" in ds:
-            var = 'value'
+            var = "value"
             if flask:
                 ds = filter_qc(ds, qc_var="qcflag")
                 unc_name = "value_unc"
@@ -168,12 +182,12 @@ def plot_trends(files:list[str], title:str, save_file:str, flask:bool):
                 unc_name = "value_std_dev"
 
         elif "mf" in ds:
-            var = 'mf'
+            var = "mf"
             unc_name = "mf_variability"
 
         ds[var] = ds[var].where(ds[var] >= 0, np.nan)
 
-        line, = ax.plot(ds["time"], ds[var], label=get_station_code(file))
+        (line,) = ax.plot(ds["time"], ds[var], label=get_station_code(file))
         color = line.get_color()
 
         ax.fill_between(
@@ -185,7 +199,7 @@ def plot_trends(files:list[str], title:str, save_file:str, flask:bool):
         )
 
     if not flask:
-        ax.legend() # Legend is too huge for flask data
+        ax.legend()  # Legend is too huge for flask data
 
     ax.set_title(title)
 
@@ -193,7 +207,8 @@ def plot_trends(files:list[str], title:str, save_file:str, flask:bool):
     plt.close(fig)
     print(f"Plot saved as {PLOTS_DIR}/{save_file}")
 
-def plot_station_locations(files, title, save_file_name, flask = False):
+
+def plot_station_locations(files, title, save_file_name, flask=False):
     """Plot location of stations"""
     stations = []
 
@@ -246,6 +261,7 @@ def plot_station_locations(files, title, save_file_name, flask = False):
     plt.close()
     print(f"Plot saved as {PLOTS_DIR}/{save_file_name}")
 
+
 def plot_flask_trajectories(files, gas):
     """
     Plot trajectories of flask observations
@@ -272,7 +288,7 @@ def plot_flask_trajectories(files, gas):
         ds_all.latitude,
         c=ds_all.value,
         s=8,
-        alpha = 0.3,
+        alpha=0.3,
         cmap="viridis",
         transform=ccrs.PlateCarree(),
     )
@@ -283,11 +299,12 @@ def plot_flask_trajectories(files, gas):
 
     fig.savefig(
         f"{PLOTS_DIR}/NOAA_flask_trajectories_{gas}.png", dpi=300, bbox_inches="tight"
-        )
+    )
     plt.close(fig)
     print(f"Plot saved as {PLOTS_DIR}/NOAA_flask_trajectories_{gas}")
 
-def plot_zonal_trends(files, gas, output_file, flask = False):
+
+def plot_zonal_trends(files, gas, output_file, flask=False):
     """
     Plot the zonal trends of obs over time
     """
@@ -295,6 +312,7 @@ def plot_zonal_trends(files, gas, output_file, flask = False):
         plot_zonal_trends_flask(files, gas, output_file)
     else:
         plot_zonal_trends_gb(files, gas, output_file)
+
 
 def plot_zonal_trends_flask(files, gas, output_file, lat_bin_width=5):
     """
@@ -320,11 +338,13 @@ def plot_zonal_trends_flask(files, gas, output_file, lat_bin_width=5):
 
         ds["value"] = ds["value"].where(ds["value"] >= 0)
 
-        df = pd.DataFrame({
-            "time": pd.to_datetime(ds["time"].values),
-            "latitude": ds["latitude"].values,
-            "value": ds["value"].values,
-        })
+        df = pd.DataFrame(
+            {
+                "time": pd.to_datetime(ds["time"].values),
+                "latitude": ds["latitude"].values,
+                "value": ds["value"].values,
+            }
+        )
 
         dfs.append(df)
 
@@ -376,6 +396,7 @@ def plot_zonal_trends_flask(files, gas, output_file, lat_bin_width=5):
     plt.savefig(PLOTS_DIR / f"{output_file}.png", dpi=300)
     plt.close(fig)
 
+
 def plot_zonal_trends_gb(files, gas, output_file):
     """
     Plot the zonal trends of obs over time for ground based
@@ -387,12 +408,12 @@ def plot_zonal_trends_gb(files, gas, output_file):
 
         if "mf" in ds:
             lat_name = "inlet_latitude"
-            var_name = 'mf'
+            var_name = "mf"
             ds[var_name] = ds[var_name].where(ds[var_name] >= 0, np.nan)
 
         elif "value" in ds:
             lat_name = "site_latitude"
-            var_name = 'value'
+            var_name = "value"
             ds[var_name] = ds[var_name].where(ds[var_name] >= 0, np.nan)
             ds = ds.set_coords("time")
             ds = ds.swap_dims({"obs": "time"})
@@ -423,3 +444,37 @@ def plot_zonal_trends_gb(files, gas, output_file):
     plt.savefig(PLOTS_DIR / f"{output_file}.png", dpi=300)
     plt.close(fig)
 
+
+def plot_paired_scatter(paired: xr.Dataset, gas: str, title: str, save_file_name: str):
+    """Scatter plot of matched ground vs satellite values."""
+    plt.scatter(paired["satellite"], paired["ground"], alpha=0.3)
+    plt.xlabel(f"Satellite x{gas}")
+    plt.ylabel(f"Ground x{gas}")
+    plt.title(title)
+    plt.grid(True)
+    plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300)
+    plt.close()
+
+
+def plot_paired_map(paired: xr.Dataset, gas: str, title: str, save_file_name: str):
+    """Plot paired satellite values on a global map, as a sanity check."""
+    ax = plt.axes(projection=ccrs.PlateCarree())
+
+    ax.set_global()
+    ax.coastlines()
+    ax.add_feature(cfeature.BORDERS, linewidth=0.5)
+    ax.add_feature(cfeature.LAND, facecolor="lightgray")
+    ax.add_feature(cfeature.OCEAN, facecolor="white")
+
+    sc = ax.scatter(
+        paired["lon"],
+        paired["lat"],
+        c=paired["satellite"],
+        s=40,
+        cmap="viridis",
+        transform=ccrs.PlateCarree(),
+    )
+    plt.colorbar(sc, ax=ax, label=f"x{gas}")
+    plt.title(title)
+    plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
+    plt.close()

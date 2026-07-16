@@ -1,142 +1,46 @@
 """
-Plotting trends for CH4 for all flask observation stations from NOAA
+
+Select points
+
+Brutal selection of points that have both satellite value and
+ground based measurements from NOAA flask sampling.
+
+Flask samples are collected from moving ships, so unlike the fixed
+ground stations, each observation is collocated using its own
+lat/lon rather than a single per-station coordinate.
 
 """
 
 from pathlib import Path
 
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
-import xarray as xr
-
-from local.processing.utils_old import (
-    extract_ground_data,
-    filter_qc,
-    get_sat_data,
-    get_sat_data_at_ground_coords,
-    get_scaling,
-    get_station_code,
-    set_time_at_start_of_month,
+from local.processing.utils import (
+    collocate_flask_ground_satellite,
+    get_clean_sat_data,
+    get_noaa_flask_files,
 )
-from local.processing.utils_plots import make_sat_times_mask
+from local.processing.utils_plots import plot_paired_map, plot_paired_scatter
 
-gas = "ch4"
-method = "flask"
-
-gas = "ch4"
-method = "flask"
-
-data_path = Path(
-    f"data/ground_based_data/NOAA/{gas}_surface-{method}_ccgg_netCDF/"
-)
-
-plots_path = "plots/"
-
-def scatter_plot(gb, sat, gas, station_name):
-    """Plot scatter plot ground vs sat"""
-    sat[f"x{gas}"] = sat[f"x{gas}"].where(sat[f"x{gas}"] >= 0, np.nan)
-
-    gb_matched, sat_matched = get_matching_data(gb, sat, gas)
-
-    plt.scatter(gb_matched, sat_matched, alpha=0.7)
-
-    plt.xlabel(f"{station_name} {gas}")
-    plt.ylabel(f"Satellite x{gas}")
-    plt.title(f"Satellite vs {station_name} {gas}")
-    plt.grid(True)
-    plt.savefig(f"{plots_path}sat_vs_NOAA_flask_{station_name}_scatter_{gas}.png", dpi=300)
-    plt.close()
-
-def plot_matching_data(gb, sat, gas, station_name):
-    """Plot matching points in over time"""
-    scaling = get_scaling(gas)
-
-    sat = get_sat_data_at_ground_coords(gb, sat)
-
-    mask = make_sat_times_mask(gb, sat, gas)
-
-    gb_time = gb["time"][mask]
-    gb_gas = gb["value"][mask] / scaling
-
-    sat[f"x{gas}"].plot(
-        label=f"sat over {station_name} coords",
-        marker="o",
-        linestyle="None",
-    )
-    plt.plot(
-        gb_time,
-        gb_gas,
-        label=f"{station_name}",
-        marker="o",
-        linestyle="None",
-    )
-    plt.legend()
-    plt.title(f"Comparing OBS4MIPs over {station_name} coords and ground based data")
-    plt.savefig(f"{plots_path}sat_over_{station_name}_and_NOAA_flask_{gas}.png", format="png")
-    plt.close()
-
-
-def get_matching_data(gb, sat, gas):
-    """Return matched monthly-mean ground and satellite observations."""
-    # TODO This is incorrect! we match sat to the attr lon lat instead of the 
-    # measurement lon lat variables
-    sat_ground = get_sat_data_at_ground_coords(gb, sat)
-
-    gb_times, gb_values = extract_ground_data(gb, gas)
-
-    # Convert both time arrays to monthly timestamps
-    gb_months = pd.DatetimeIndex(gb_times).to_period("M").to_timestamp()
-    sat_months = pd.DatetimeIndex(sat_ground.time.values).to_period("M").to_timestamp()
-
-    # Average ground observations within each month
-    gb_series = (
-        pd.Series(gb_values, index=gb_months)
-        .groupby(level=0)
-        .mean()
-    )
-
-    # Satellite: keep only finite values and average in case of duplicates
-    valid_sat = np.isfinite(sat_ground["x" + gas].values)
-
-    sat_series = (
-        pd.Series(
-            sat_ground["x" + gas].values[valid_sat],
-            index=sat_months[valid_sat],
-        )
-        .groupby(level=0)
-        .mean()
-    )
-
-    # Keep only months present in both datasets
-    common_months = gb_series.index.intersection(sat_series.index)
-
-    gb_matched = gb_series.loc[common_months].to_numpy()
-    sat_matched = sat_series.loc[common_months].to_numpy()
-
-    valid = np.isfinite(gb_matched) & np.isfinite(sat_matched)
-
-    return sat_matched[valid], gb_matched[valid]
+PAIRED_DIR = Path("data/paired")
 
 if __name__ == "__main__":
-    sat_data = get_sat_data(gas)
-    files = sorted(data_path.glob(f"{gas}_*_event.nc"))
-    print(len(files))
+    gas = "ch4"
 
-    for file in files[40:45]:
-        gb = xr.open_dataset(file)
+    flask_files = get_noaa_flask_files(gas)
+    sat_data = get_clean_sat_data(gas)
+    paired = collocate_flask_ground_satellite(flask_files, sat_data, gas)
 
-        gb["value"] = gb["value"].where(gb["value"] > 0, np.nan)
-        gb = filter_qc(gb, qc_var="qcflag")
+    PAIRED_DIR.mkdir(parents=True, exist_ok=True)
+    paired.to_netcdf(PAIRED_DIR / f"NOAA_flask_{gas}_paired.nc")
 
-        gb = set_time_at_start_of_month(gb)
-
-        station_name = get_station_code(file)
-        print(gb['value'].size)
-
-
-
-        print(station_name)
-        plot_matching_data(gb, sat_data, gas, station_name=station_name)
-        print("scatter")
-        scatter_plot(gb, sat_data, gas, station_name=station_name)
+    plot_paired_scatter(
+        paired,
+        gas,
+        "Paired ground vs satellite data (NOAA flask)",
+        f"NOAA_flask_paired_scatter_{gas}",
+    )
+    plot_paired_map(
+        paired,
+        gas,
+        "Paired satellite data (NOAA flask)",
+        f"NOAA_flask_paired_map_{gas}",
+    )
