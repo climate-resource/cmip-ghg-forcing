@@ -43,22 +43,15 @@ def fit_linear(paired: xr.Dataset):
     return model.coef_[0]
 
 
-def plot_fit(  # noqa: PLR0913
-    paired: xr.Dataset,
-    sf: float,
-    gas: str,
-    title: str,
-    save_file_name: str,
-    alpha_by_weight: bool = False,
-):
+def plot_fit(paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name: str):
     """Scatter plot of paired data with the fitted scaling line overlaid.
 
-    If alpha_by_weight, point opacity is set proportional to paired["weight"]
-    instead of a fixed value, so poorly-covered points fade out.
+    Point opacity is proportional to paired["weight"], so poorly-covered
+    points fade out.
     """
     x = paired["satellite"].to_numpy()
     y = paired["ground"].to_numpy()
-    alpha = paired["weight"].to_numpy() if alpha_by_weight else 0.3
+    alpha = paired["weight"].to_numpy()
 
     plt.scatter(x, y, alpha=alpha, label=f"paired data (n={len(x)})")
 
@@ -98,5 +91,4 @@ if __name__ == "__main__":
         gas,
         f"Linear fit: all datasets combined ({gas})",
         f"fit_linear_all_{gas}",
-        alpha_by_weight=True,
     )
