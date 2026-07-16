@@ -149,7 +149,9 @@ def collocate_ground_satellite(  # noqa: PLR0913
     xr.Dataset
         Dataset with a single "points" dimension holding only the
         (time, lat, lon) combinations where both ground and satellite
-        data exist, both in satellite mole fraction units.
+        data exist, both in satellite mole fraction units. Includes a
+        "weight" variable, always 1 since these are already genuine
+        monthly values.
     """
     station_grids = []
 
@@ -191,10 +193,14 @@ def collocate_ground_satellite(  # noqa: PLR0913
     ground = xr.concat(station_grids, dim="station").mean(dim="station", skipna=True)
     ground = ground.transpose(*sat_ds[f"x{gas}"].dims)
 
+    # these are already genuine monthly values, so weight them fully
+    weight = xr.ones_like(ground)
+
     paired = xr.Dataset(
         data_vars=dict(
             satellite=sat_ds[f"x{gas}"],
             ground=ground,
+            weight=weight,
         )
     )
 
@@ -229,7 +235,9 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
     xr.Dataset
         Dataset with a single "points" dimension holding only the
         (time, lat, lon) combinations where both ground and satellite
-        data exist, both in satellite mole fraction units.
+        data exist, both in satellite mole fraction units. Includes a
+        "weight" variable: the fraction of days in that month with a
+        contributing observation, capped at 1.
     """
     rows = []
 
@@ -248,7 +256,8 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
         nearest_lat = sat_ds.lat.sel(lat=obs_lat, method="nearest").values
         nearest_lon = sat_ds.lon.sel(lon=obs_lon, method="nearest").values
 
-        month = pd.DatetimeIndex(obs["time"].values).to_period("M").to_timestamp()
+        time = pd.DatetimeIndex(obs["time"].values)
+        month = time.to_period("M").to_timestamp()
 
         rows.append(
             pd.DataFrame(
@@ -257,6 +266,7 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
                     "lat": nearest_lat,
                     "lon": nearest_lon,
                     "ground": value.values,
+                    "day": time.normalize(),
                 }
             )
         )
@@ -266,8 +276,14 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
     all_obs = pd.concat(rows, ignore_index=True)
     all_obs = all_obs.dropna(subset=["ground"])
 
-    # average observations that land in the same month and grid cell
-    grouped = all_obs.groupby(["time", "lat", "lon"], as_index=False)["ground"].mean()
+    # average observations that land in the same month and grid cell; weight
+    # by the fraction of the month's days that were actually sampled
+    grouped = all_obs.groupby(["time", "lat", "lon"], as_index=False).agg(
+        ground=("ground", "mean"), n_days=("day", "nunique")
+    )
+    grouped["weight"] = (grouped["n_days"] / grouped["time"].dt.days_in_month).clip(
+        upper=1.0
+    )
 
     # only look up satellite values for months the satellite dataset covers
     grouped = grouped[grouped["time"].isin(sat_ds.time.values)]
@@ -286,6 +302,7 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
                 grouped["ground"].to_numpy(),
                 {"units": satellite.attrs.get("units", "1")},
             ),
+            weight=("points", grouped["weight"].to_numpy()),
         ),
         coords=dict(
             time=("points", grouped["time"].to_numpy()),

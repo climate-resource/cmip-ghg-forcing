@@ -46,6 +46,7 @@ netcdf4 = ">=1.7.4,<2"
 ecmwf-api-client = ">=1.7.0,<2"
 cdsapi = ">=0.7.7"
 cartopy = ">=0.25.0,<0.26"
+scikit-learn = ">=1.9.0,<2"
 
 
 [tool.jupytext]
