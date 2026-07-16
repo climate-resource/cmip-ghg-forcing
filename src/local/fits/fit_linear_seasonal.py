@@ -17,11 +17,11 @@ them pooled together.
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import xarray as xr
 from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
+from local.processing.utils import seasonal_angle, seasonal_peak
 from local.processing.utils_plots import PLOTS_DIR
 
 PAIRED_DIR = Path("data/paired")
@@ -31,26 +31,6 @@ DATASETS = {
     "NOAA_insitu": "NOAA_insitu_ch4_paired.nc",
     "NOAA_flask": "NOAA_flask_ch4_paired.nc",
 }
-
-
-def seasonal_angle(time):
-    """Cyclical encoding of month as an angle in [0, 2*pi).
-
-    January maps to 0, December to 11/12 * 2*pi -- the wrap-around
-    makes December and January direct neighbors instead of a 12-to-1
-    jump.
-    """
-    month = pd.DatetimeIndex(time).month
-    return 2 * np.pi * (month - 1) / 12
-
-
-def seasonal_peak(a: float, c: float):
-    """Amplitude and calendar month (1-12, fractional) of the peak scaling factor."""
-    amplitude = np.hypot(a, c)
-    phase = np.arctan2(c, a)
-    theta_peak = (np.pi / 2 - phase) % (2 * np.pi)
-    peak_month = 1 + theta_peak * 12 / (2 * np.pi)
-    return amplitude, peak_month
 
 
 def fit_linear_seasonal(paired: xr.Dataset):

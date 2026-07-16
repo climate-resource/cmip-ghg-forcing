@@ -4,6 +4,7 @@ New utils using the power of xarrays better
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import xarray as xr
 
@@ -312,3 +313,26 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
     )
 
     return paired.dropna(dim="points", how="any")
+
+
+def seasonal_angle(time):
+    """Cyclical encoding of month as an angle in [0, 2*pi).
+
+    January maps to 0, December to 11/12 * 2*pi -- the wrap-around
+    makes December and January direct neighbors instead of a 12-to-1
+    jump.
+    """
+    month = pd.DatetimeIndex(time).month
+    return 2 * np.pi * (month - 1) / 12
+
+
+def seasonal_peak(a: float, c: float):
+    """Amplitude and calendar month of the peak of a*sin(angle) + c*cos(angle).
+
+    Returns (amplitude, peak_month), with peak_month fractional in [1, 13).
+    """
+    amplitude = np.hypot(a, c)
+    phase = np.arctan2(c, a)
+    theta_peak = (np.pi / 2 - phase) % (2 * np.pi)
+    peak_month = 1 + theta_peak * 12 / (2 * np.pi)
+    return amplitude, peak_month
