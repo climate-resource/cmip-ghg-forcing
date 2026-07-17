@@ -34,7 +34,12 @@ from matplotlib import pyplot as plt
 from sklearn.ensemble import RandomForestRegressor
 
 from local.processing.utils import seasonal_angle
-from local.processing.utils_fits import RANDOM_STATE, evaluate, print_metrics, split_paired
+from local.processing.utils_fits import (
+    RANDOM_STATE,
+    evaluate,
+    print_metrics,
+    split_paired,
+)
 from local.processing.utils_plots import PLOTS_DIR
 
 PAIRED_DIR = Path("data/paired")
@@ -82,7 +87,13 @@ def predict(model: RandomForestRegressor, paired: xr.Dataset):
     return model.predict(build_features(paired))
 
 
-def plot_fit(paired: xr.Dataset, model: RandomForestRegressor, gas: str, title: str, save_file_name: str):  # noqa: E501, PLR0913
+def plot_fit(
+    paired: xr.Dataset,
+    model: RandomForestRegressor,
+    gas: str,
+    title: str,
+    save_file_name: str,
+):
     """Scatter plot of fitted vs observed ground values, with a 1:1 reference line.
 
     Point opacity is proportional to paired["weight"], so poorly-covered

@@ -78,7 +78,9 @@ def plot_fit(paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name
     plt.close()
 
 
-def plot_fit_by_lat(paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name: str):  # noqa: E501, PLR0913
+def plot_fit_by_lat(
+    paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name: str
+):
     """Scatter plot of paired data colored by latitude, fit line overlaid.
 
     Point opacity is still proportional to paired["weight"]; color (not
@@ -105,7 +107,7 @@ def plot_fit_by_lat(paired: xr.Dataset, sf: float, gas: str, title: str, save_fi
     plt.close()
 
 
-def fit_and_report(  # noqa: PLR0913
+def fit_and_report(
     paired: xr.Dataset,
     gas: str,
     name: str,

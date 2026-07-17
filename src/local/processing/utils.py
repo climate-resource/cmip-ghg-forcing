@@ -326,13 +326,14 @@ def seasonal_angle(time):
     return 2 * np.pi * (month - 1) / 12
 
 
-def seasonal_peak(a: float, c: float):
-    """Amplitude and calendar month of the peak of a*sin(angle) + c*cos(angle).
+def seasonal_peak(sin_coeff: float, cos_coeff: float):
+    """Amplitude and calendar month of the peak of a sin/cos seasonal fit.
 
-    Returns (amplitude, peak_month), with peak_month fractional in [1, 13).
+    For sin_coeff*sin(angle) + cos_coeff*cos(angle). Returns
+    (amplitude, peak_month), with peak_month fractional in [1, 13).
     """
-    amplitude = np.hypot(a, c)
-    phase = np.arctan2(c, a)
+    amplitude = np.hypot(sin_coeff, cos_coeff)
+    phase = np.arctan2(cos_coeff, sin_coeff)
     theta_peak = (np.pi / 2 - phase) % (2 * np.pi)
     peak_month = 1 + theta_peak * 12 / (2 * np.pi)
     return amplitude, peak_month

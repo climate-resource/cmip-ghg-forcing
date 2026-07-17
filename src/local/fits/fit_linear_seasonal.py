@@ -3,7 +3,7 @@
 Linear fit with seasonal dependence
 
 Fit a scaling factor that varies with the time of year,
-ground = (a*sin(angle) + c*cos(angle) + b) * satellite, between paired
+ground = (a*sin(angle) + b*cos(angle) + c) * satellite, between paired
 ground-based and satellite data, using scikit-learn. The month is
 encoded as an angle = 2*pi*(month-1)/12 so that December and January
 are direct neighbors instead of jumping from 12 back to 1. Using both
@@ -40,7 +40,7 @@ DATASETS = {
 
 
 def fit_linear_seasonal(paired: xr.Dataset):
-    """Fit ground = (a*sin(angle) + c*cos(angle) + b) * satellite, forced through zero.
+    """Fit ground = (a*sin(angle) + b*cos(angle) + c) * satellite, forced through zero.
 
     Lets the satellite-to-ground scaling factor vary with the time of year,
     with a freely-fitted amplitude and phase.
@@ -55,22 +55,22 @@ def fit_linear_seasonal(paired: xr.Dataset):
     model = LinearRegression(fit_intercept=False)
     model.fit(x, y, sample_weight=weight)
 
-    a, c, b = model.coef_
-    return a, c, b
+    a, b, c = model.coef_
+    return a, b, c
 
 
-def predict(a: float, c: float, b: float, paired: xr.Dataset):
-    """Predicted ground values for a fitted (a, c, b)."""
+def predict(a: float, b: float, c: float, paired: xr.Dataset):
+    """Predicted ground values for a fitted (a, b, c)."""
     sat = paired["satellite"].to_numpy()
     angle = seasonal_angle(paired["time"].to_numpy())
-    return (a * np.sin(angle) + c * np.cos(angle) + b) * sat
+    return (a * np.sin(angle) + b * np.cos(angle) + c) * sat
 
 
 def plot_fit(  # noqa: PLR0913
     paired: xr.Dataset,
     a: float,
-    c: float,
     b: float,
+    c: float,
     gas: str,
     title: str,
     save_file_name: str,
@@ -82,7 +82,7 @@ def plot_fit(  # noqa: PLR0913
     """
     y = paired["ground"].to_numpy()
     alpha = paired["weight"].to_numpy()
-    fitted = predict(a, c, b, paired)
+    fitted = predict(a, b, c, paired)
 
     plt.scatter(y, fitted, alpha=alpha, label=f"paired data (n={len(y)})")
 
@@ -91,7 +91,7 @@ def plot_fit(  # noqa: PLR0913
 
     plt.xlabel(f"Observed ground x{gas}")
     plt.ylabel(f"Fitted ground x{gas}")
-    plt.title(f"{title}\nfit: sf = {a:.4f}*sin + {c:.4f}*cos + {b:.4f}")
+    plt.title(f"{title}\nfit: sf = {a:.4f}*sin + {b:.4f}*cos + {c:.4f}")
     plt.legend()
     plt.grid(True)
     plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300)
@@ -101,21 +101,27 @@ def plot_fit(  # noqa: PLR0913
 def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str):
     """Split, fit, evaluate on train/test, and plot the test set."""
     train, test = split_paired(paired)
-    a, c, b = fit_linear_seasonal(train)
-    amplitude, peak_month = seasonal_peak(a, c)
+    a, b, c = fit_linear_seasonal(train)
+    amplitude, peak_month = seasonal_peak(a, b)
 
-    train_metrics = evaluate(train["ground"], predict(a, c, b, train), train["weight"])
-    test_metrics = evaluate(test["ground"], predict(a, c, b, test), test["weight"])
+    train_metrics = evaluate(train["ground"], predict(a, b, c, train), train["weight"])
+    test_metrics = evaluate(test["ground"], predict(a, b, c, test), test["weight"])
 
     print(
-        f"{name}: sf = {a:.4f}*sin + {c:.4f}*cos + {b:.4f} "
+        f"{name}: sf = {a:.4f}*sin + {b:.4f}*cos + {c:.4f} "
         f"(amplitude {amplitude:.4f}, peak month {peak_month:.1f})"
     )
     print_metrics("train", train_metrics)
     print_metrics("test", test_metrics)
 
     plot_fit(
-        test, a, c, b, gas, f"Linear seasonal fit: {name} ({gas}, test set)", save_file_name
+        test,
+        a,
+        b,
+        c,
+        gas,
+        f"Linear seasonal fit: {name} ({gas}, test set)",
+        save_file_name,
     )
 
 

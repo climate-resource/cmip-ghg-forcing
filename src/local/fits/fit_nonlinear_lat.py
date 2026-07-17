@@ -105,7 +105,13 @@ def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str)
     print_metrics("test", test_metrics)
 
     plot_fit(
-        test, a, b, c, gas, f"Non-linear lat fit: {name} ({gas}, test set)", save_file_name
+        test,
+        a,
+        b,
+        c,
+        gas,
+        f"Non-linear lat fit: {name} ({gas}, test set)",
+        save_file_name,
     )
 
 

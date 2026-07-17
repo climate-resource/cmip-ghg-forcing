@@ -60,7 +60,7 @@ def fit_linear_seasonal_lat(paired: xr.Dataset):
     return a, b, c, d
 
 
-def predict(a: float, b: float, c: float, d: float, paired: xr.Dataset):  # noqa: PLR0913
+def predict(a: float, b: float, c: float, d: float, paired: xr.Dataset):
     """Predicted ground values for a fitted (a, b, c, d)."""
     sat = paired["satellite"].to_numpy()
     angle = seasonal_angle(paired["time"].to_numpy())
