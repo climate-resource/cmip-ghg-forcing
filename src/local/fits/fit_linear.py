@@ -78,7 +78,40 @@ def plot_fit(paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name
     plt.close()
 
 
-def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str):
+def plot_fit_by_lat(paired: xr.Dataset, sf: float, gas: str, title: str, save_file_name: str):  # noqa: E501, PLR0913
+    """Scatter plot of paired data colored by latitude, fit line overlaid.
+
+    Point opacity is still proportional to paired["weight"]; color (not
+    opacity) shows paired["lat"], to check whether clusters visible in
+    the plain scatter split along latitude.
+    """
+    x = paired["satellite"].to_numpy()
+    y = paired["ground"].to_numpy()
+    lat = paired["lat"].to_numpy()
+    alpha = paired["weight"].to_numpy()
+
+    sc = plt.scatter(x, y, c=lat, cmap="coolwarm", alpha=alpha, label=f"n={len(x)}")
+    plt.colorbar(sc, label="Latitude")
+
+    x_line = np.linspace(x.min(), x.max(), 100)
+    plt.plot(x_line, sf * x_line, "r-", label=f"fit: ground = {sf:.4f} * satellite")
+
+    plt.xlabel(f"Satellite x{gas}")
+    plt.ylabel(f"Ground x{gas}")
+    plt.title(title)
+    plt.legend()
+    plt.grid(True)
+    plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300)
+    plt.close()
+
+
+def fit_and_report(  # noqa: PLR0913
+    paired: xr.Dataset,
+    gas: str,
+    name: str,
+    save_file_name: str,
+    plot_by_lat: bool = False,
+):
     """Split, fit, evaluate on train/test, and plot the test set."""
     train, test = split_paired(paired)
     sf = fit_linear(train)
@@ -91,6 +124,15 @@ def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str)
     print_metrics("test", test_metrics)
 
     plot_fit(test, sf, gas, f"Linear fit: {name} ({gas}, test set)", save_file_name)
+
+    if plot_by_lat:
+        plot_fit_by_lat(
+            test,
+            sf,
+            gas,
+            f"Linear fit: {name} ({gas}, test set) by latitude",
+            f"{save_file_name}_by_lat",
+        )
 
 
 if __name__ == "__main__":
@@ -105,4 +147,10 @@ if __name__ == "__main__":
         fit_and_report(paired, gas, name, f"fit_linear_{name}_{gas}")
 
     combined = xr.concat(paired_datasets.values(), dim="points")
-    fit_and_report(combined, gas, "all datasets combined", f"fit_linear_all_{gas}")
+    fit_and_report(
+        combined,
+        gas,
+        "all datasets combined",
+        f"fit_linear_all_{gas}",
+        plot_by_lat=True,
+    )
