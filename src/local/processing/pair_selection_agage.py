@@ -7,21 +7,39 @@ ground based measurements from AGAGE
 
 """
 
+import argparse
+import sys
 from pathlib import Path
 
+from local.config import load_config
 from local.processing.utils import (
     collocate_ground_satellite,
     get_agage_files,
     get_clean_sat_data,
+    get_plots_dir,
 )
 from local.processing.utils_plots import plot_paired_map, plot_paired_scatter
 
 PAIRED_DIR = Path("data/paired")
 
 if __name__ == "__main__":
-    gas = "ch4"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True)
+    args = parser.parse_args()
+
+    config = load_config(args.config)
+    gas = config["gas"]
+
+    if "AGAGE" not in config["ground_datasets"]:
+        print("AGAGE not in ground_datasets for this config, skipping")
+        sys.exit(0)
 
     agage_files = get_agage_files(gas)
+
+    if not agage_files:
+        print(f"No AGAGE data available for {gas}, skipping")
+        sys.exit(0)
+
     sat_data = get_clean_sat_data(gas)
     paired = collocate_ground_satellite(
         agage_files,
@@ -35,15 +53,19 @@ if __name__ == "__main__":
     PAIRED_DIR.mkdir(parents=True, exist_ok=True)
     paired.to_netcdf(PAIRED_DIR / f"AGAGE_{gas}_paired.nc")
 
+    plots_dir = get_plots_dir(gas, "pairing")
+
     plot_paired_scatter(
         paired,
         gas,
         "Paired ground vs satellite data (AGAGE)",
         f"AGAGE_paired_scatter_{gas}",
+        plots_dir=plots_dir,
     )
     plot_paired_map(
         paired,
         gas,
         "Paired satellite data (AGAGE)",
         f"AGAGE_paired_map_{gas}",
+        plots_dir=plots_dir,
     )

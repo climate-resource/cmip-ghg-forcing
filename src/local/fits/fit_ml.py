@@ -26,6 +26,7 @@ performance on the test split only.
 
 """
 
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -33,22 +34,17 @@ import xarray as xr
 from matplotlib import pyplot as plt
 from sklearn.ensemble import RandomForestRegressor
 
-from local.processing.utils import seasonal_angle
+from local.config import load_config
+from local.processing.utils import get_plots_dir, seasonal_angle
 from local.processing.utils_fits import (
     RANDOM_STATE,
     evaluate,
     print_metrics,
     split_paired,
 )
-from local.processing.utils_plots import PLOTS_DIR
 
+FIT_NAME = "ml"
 PAIRED_DIR = Path("data/paired")
-
-DATASETS = {
-    "AGAGE": "AGAGE_ch4_paired.nc",
-    "NOAA_insitu": "NOAA_insitu_ch4_paired.nc",
-    "NOAA_flask": "NOAA_flask_ch4_paired.nc",
-}
 
 FEATURE_NAMES = ["satellite", "lat", "sin", "cos"]
 
@@ -87,12 +83,13 @@ def predict(model: RandomForestRegressor, paired: xr.Dataset):
     return model.predict(build_features(paired))
 
 
-def plot_fit(
+def plot_fit(  # noqa: PLR0913
     paired: xr.Dataset,
     model: RandomForestRegressor,
     gas: str,
     title: str,
     save_file_name: str,
+    plots_dir: Path,
 ):
     """Scatter plot of fitted vs observed ground values, with a 1:1 reference line.
 
@@ -113,11 +110,13 @@ def plot_fit(
     plt.title(title)
     plt.legend()
     plt.grid(True)
-    plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300)
     plt.close()
 
 
-def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str):
+def fit_and_report(  # noqa: PLR0913
+    paired: xr.Dataset, gas: str, name: str, save_file_name: str, plots_dir: Path
+):
     """Split, fit, evaluate on train/test, and plot the test set."""
     train, test = split_paired(paired)
     model = fit_ml(train)
@@ -134,20 +133,45 @@ def fit_and_report(paired: xr.Dataset, gas: str, name: str, save_file_name: str)
     print_metrics("test", test_metrics)
 
     plot_fit(
-        test, model, gas, f"Random forest fit: {name} ({gas}, test set)", save_file_name
+        test,
+        model,
+        gas,
+        f"Random forest fit: {name} ({gas}, test set)",
+        save_file_name,
+        plots_dir,
     )
 
 
 if __name__ == "__main__":
-    gas = "ch4"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True)
+    args = parser.parse_args()
 
-    paired_datasets = {
-        name: xr.open_dataset(PAIRED_DIR / filename)
-        for name, filename in DATASETS.items()
-    }
+    config = load_config(args.config)
+    gas = config["gas"]
+
+    if FIT_NAME not in config["fits"]:
+        print(f"{FIT_NAME} not in fits for this config, skipping")
+        raise SystemExit(0)
+
+    paired_datasets = {}
+    for name in config["ground_datasets"]:
+        path = PAIRED_DIR / f"{name}_{gas}_paired.nc"
+        if path.exists():
+            paired_datasets[name] = xr.open_dataset(path)
+        else:
+            print(f"No paired data at {path}, skipping {name}")
+
+    if not paired_datasets:
+        print(f"No paired data available for {gas}, skipping {FIT_NAME} fit")
+        raise SystemExit(0)
+
+    plots_dir = get_plots_dir(gas, "fit")
 
     for name, paired in paired_datasets.items():
-        fit_and_report(paired, gas, name, f"fit_ml_{name}_{gas}")
+        fit_and_report(paired, gas, name, f"fit_ml_{name}_{gas}", plots_dir)
 
     combined = xr.concat(paired_datasets.values(), dim="points")
-    fit_and_report(combined, gas, "all datasets combined", f"fit_ml_all_{gas}")
+    fit_and_report(
+        combined, gas, "all datasets combined", f"fit_ml_all_{gas}", plots_dir
+    )

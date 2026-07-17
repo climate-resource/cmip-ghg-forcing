@@ -31,11 +31,34 @@ virtual-environment:  ## update virtual environment, create a new one if it does
 	pixi install
 	pixi run pre-commit install
 
-.PHONY: plot-raw-data
-plot-raw-data: # run all scripts that plot the raw input data to generate plots
-	pixi run python3 src/local/visualization/AGAGE_data.py --gas 'ch4' --trends --locations --zonal
-	pixi run python3 src/local/visualization/NOAA_data.py --gas 'ch4' --trends --locations --zonal
-	pixi run python3 src/local/visualization/NOAA_data.py --gas 'co2' --trends --locations --zonal
-	pixi run python3 src/local/visualization/NOAA_flask.py --gas 'ch4' --trends --locations --trajectories --zonal
-	pixi run python3 src/local/visualization/NOAA_flask.py --gas 'co2' --trends --locations --trajectories --zonal
-	 
+.PHONY: check-config
+check-config:
+	@if [ -z "$(CONFIG)" ]; then \
+		echo "Error: CONFIG is not set. Usage: make <target> CONFIG=config_ch4.yaml (or config_co2.yaml)"; \
+		exit 1; \
+	fi
+
+.PHONY: download
+download: check-config  ## download raw ground-based and satellite data. Usage: make download CONFIG=config_ch4.yaml
+	pixi run python3 src/local/download/main.py --config $(CONFIG)
+
+.PHONY: visualize
+visualize: check-config  ## plot the raw ground-based input data. Usage: make visualize CONFIG=config_ch4.yaml
+	pixi run python3 src/local/visualization/AGAGE_data.py --config $(CONFIG) --trends --locations --zonal
+	pixi run python3 src/local/visualization/NOAA_data.py --config $(CONFIG) --trends --locations --zonal
+	pixi run python3 src/local/visualization/NOAA_flask.py --config $(CONFIG) --trends --locations --trajectories --zonal
+
+.PHONY: collocate
+collocate: check-config  ## collocate/pair ground-based and satellite data. Usage: make collocate CONFIG=config_ch4.yaml
+	pixi run python3 src/local/processing/pair_selection_agage.py --config $(CONFIG)
+	pixi run python3 src/local/processing/pair_selection_NOAA.py --config $(CONFIG)
+	pixi run python3 src/local/processing/pair_selection_NOAA_flask.py --config $(CONFIG)
+
+.PHONY: fit
+fit: check-config  ## run the configured fits on paired data. Usage: make fit CONFIG=config_ch4.yaml
+	pixi run python3 src/local/fits/fit_linear.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_linear_lat.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_nonlinear_lat.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_linear_seasonal.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_linear_seasonal_lat.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_ml.py --config $(CONFIG)

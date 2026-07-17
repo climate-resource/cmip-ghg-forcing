@@ -13,11 +13,10 @@ import xarray as xr
 
 from local.processing.utils import filter_qc, get_station_code
 
-PLOTS_DIR = Path("plots/")
-PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-
-def plot_trends(files: list[str], title: str, save_file: str, flask: bool):
+def plot_trends(
+    files: list[str], title: str, save_file: str, flask: bool, plots_dir: Path
+):
     """Plot trends obs"""
     fig, ax = plt.subplots()
 
@@ -53,12 +52,12 @@ def plot_trends(files: list[str], title: str, save_file: str, flask: bool):
 
     ax.set_title(title)
 
-    fig.savefig(f"{PLOTS_DIR}/{save_file}.png", dpi=300, bbox_inches="tight")
+    fig.savefig(plots_dir / f"{save_file}.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
-    print(f"Plot saved as {PLOTS_DIR}/{save_file}")
+    print(f"Plot saved as {plots_dir}/{save_file}")
 
 
-def plot_station_locations(files, title, save_file_name, flask=False):
+def plot_station_locations(files, title, save_file_name, plots_dir: Path, flask=False):
     """Plot location of stations"""
     stations = []
 
@@ -107,12 +106,12 @@ def plot_station_locations(files, title, save_file_name, flask=False):
             )
 
     plt.title(title)
-    plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
     plt.close()
-    print(f"Plot saved as {PLOTS_DIR}/{save_file_name}")
+    print(f"Plot saved as {plots_dir}/{save_file_name}")
 
 
-def plot_flask_trajectories(files, gas):
+def plot_flask_trajectories(files, gas, plots_dir: Path):
     """
     Plot trajectories of flask observations
 
@@ -147,24 +146,23 @@ def plot_flask_trajectories(files, gas):
 
     ax.set_title(f"NOAA flask trajectories for {gas} measurements")
 
-    fig.savefig(
-        f"{PLOTS_DIR}/NOAA_flask_trajectories_{gas}.png", dpi=300, bbox_inches="tight"
-    )
+    save_file = f"NOAA_flask_trajectories_{gas}"
+    fig.savefig(plots_dir / f"{save_file}.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
-    print(f"Plot saved as {PLOTS_DIR}/NOAA_flask_trajectories_{gas}")
+    print(f"Plot saved as {plots_dir}/{save_file}")
 
 
-def plot_zonal_trends(files, gas, output_file, flask=False):
+def plot_zonal_trends(files, gas, output_file, plots_dir: Path, flask=False):
     """
     Plot the zonal trends of obs over time
     """
     if flask:
-        plot_zonal_trends_flask(files, gas, output_file)
+        plot_zonal_trends_flask(files, gas, output_file, plots_dir)
     else:
-        plot_zonal_trends_gb(files, gas, output_file)
+        plot_zonal_trends_gb(files, gas, output_file, plots_dir)
 
 
-def plot_zonal_trends_flask(files, gas, output_file, lat_bin_width=5):
+def plot_zonal_trends_flask(files, gas, output_file, plots_dir: Path, lat_bin_width=5):
     """
     Plot zonal trends from NOAA flask observations.
 
@@ -176,6 +174,8 @@ def plot_zonal_trends_flask(files, gas, output_file, lat_bin_width=5):
         Gas name for the title.
     output_file : str or Path
         PNG file name.
+    plots_dir : Path
+        Directory to save the plot to.
     lat_bin_width : float
         Width of latitude bins in degrees.
     """
@@ -243,11 +243,11 @@ def plot_zonal_trends_flask(files, gas, output_file, lat_bin_width=5):
     ax.set_title(f"Zonal trend for {gas}")
 
     plt.tight_layout()
-    plt.savefig(PLOTS_DIR / f"{output_file}.png", dpi=300)
+    plt.savefig(plots_dir / f"{output_file}.png", dpi=300)
     plt.close(fig)
 
 
-def plot_zonal_trends_gb(files, gas, output_file):
+def plot_zonal_trends_gb(files, gas, output_file, plots_dir: Path):
     """
     Plot the zonal trends of obs over time for ground based
     """
@@ -291,22 +291,26 @@ def plot_zonal_trends_gb(files, gas, output_file):
     ax.set_title(f" Zonal trend for {gas}")
 
     plt.tight_layout()
-    plt.savefig(PLOTS_DIR / f"{output_file}.png", dpi=300)
+    plt.savefig(plots_dir / f"{output_file}.png", dpi=300)
     plt.close(fig)
 
 
-def plot_paired_scatter(paired: xr.Dataset, gas: str, title: str, save_file_name: str):
+def plot_paired_scatter(
+    paired: xr.Dataset, gas: str, title: str, save_file_name: str, plots_dir: Path
+):
     """Scatter plot of matched ground vs satellite values."""
     plt.scatter(paired["satellite"], paired["ground"], alpha=0.3)
     plt.xlabel(f"Satellite x{gas}")
     plt.ylabel(f"Ground x{gas}")
     plt.title(title)
     plt.grid(True)
-    plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300)
     plt.close()
 
 
-def plot_paired_map(paired: xr.Dataset, gas: str, title: str, save_file_name: str):
+def plot_paired_map(
+    paired: xr.Dataset, gas: str, title: str, save_file_name: str, plots_dir: Path
+):
     """Plot paired satellite values on a global map, as a sanity check."""
     ax = plt.axes(projection=ccrs.PlateCarree())
 
@@ -326,5 +330,5 @@ def plot_paired_map(paired: xr.Dataset, gas: str, title: str, save_file_name: st
     )
     plt.colorbar(sc, ax=ax, label=f"x{gas}")
     plt.title(title)
-    plt.savefig(PLOTS_DIR / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
     plt.close()

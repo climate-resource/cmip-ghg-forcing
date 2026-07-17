@@ -16,6 +16,15 @@ NOAA_DIR = DATA_DIR / "ground_based_data" / "NOAA"
 
 SAT_DEFAULT = 1.0e20
 
+PLOTS_DIR = Path("plots")
+
+
+def get_plots_dir(gas: str, stage: str) -> Path:
+    """Return plots/<gas>/<stage>/, creating it if missing."""
+    plots_dir = PLOTS_DIR / gas / stage
+    plots_dir.mkdir(parents=True, exist_ok=True)
+    return plots_dir
+
 
 def get_clean_sat_data(gas: str):
     """Get sat data of given specie"""
