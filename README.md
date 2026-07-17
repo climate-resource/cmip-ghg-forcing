@@ -1,33 +1,78 @@
 # Welcome to GHG forcing for CMIP
 
-This repo is currently used as an onboarding project meant to familiarize me with the basic concepts required to work on GHG forcing for CMIP. Specifically, comparing satellite and ground-based measurements of GHG emissions using a basic fit.
+This project's goal is to produce an output of processed satellite observations from OBS4MIPs data for CH4 and CO2, and explore different approaches to do this. This processing has the goal of making the satellite data consistent with ground based data, so that the output of this pipeline can be used as input for generation of CH4 and CO2 concentrations as input for CMIP experiments, essentially trating it as ground data with satellite data coverage. 
 
-In the future, this project should contain the clean, well documented pipeline to compute GHG forcings for CMIP.
+To achieve this, we perform a fit between satellite and ground based data. To determine the best fit, we perform a series of fits from linear to simple random forest regressor, and evaluate them in a consistent way. We then apply the resulting scaling factor, or apply the more complex function of latitude, seasonality, and magnitude, to the satellite data to create the final output. 
 
 ## Status
 
-* Scripts to download data from NOAA and AGAGE in /download
-* Scripts for visualization of data in /visualization
-* Scripts for simple linear fits of NOAA data and AGAGE data, for each location
+Work in Progress.
 
-TODO:
-* Simple linear fit for all locations together
-* Look into more complex fits including seasonality
+Able to:
+
+* download data
+* visualize the input data
+* process data by collocating ground and satellite observation, scale, and clean it before saving it to a data folder
+* visualize the processed data
+* perform fits from linear to a simple forest regressor
+* generate a latex report with all plots 
+
+Not able to: 
+* scale output non-manually
+* update the report with fit performance indicators
+* choose collocation binning (we could compare a station with an average of closest N gridpoints of satellite)
+* perform more complex fits
 
 
 ### Download data
-In the download folder, you can run each of the scripts there to download the corresponding datasets.
 
-### Visualize data
-Use and modify the scripts in the visualization folder to reproduce useful plots.
+To download all data:
 
-TODO: finish moving clean plots here
-TODO: add comparison plots/gifs to
+```
+make download CONFIG=config_ch4.yaml # and _co2.yaml for co2
+```
+
+Since these are external API, check that download was successuful. Expecially for the ecmwf, if something goes wrong, check out documentation linked in the download.py script.
+
+Data should not be uploaded to git.
+
+
+### Visualize input data
+
+To produce a series of useful plots of the ground based data:
+
+```
+make visualize CONFIG=config_{gas}.yaml
+```
+
+To visualize OBS4MIPs data, run the script singularly for now:
+
+```
+pixi run python3 averaging_kernels.py
+pixi run python3 OBS4MIP.py
+```
+
+Plots should not be uploaded to git. 
+
 
 ### Process data
-NOT IMPLEMENTED YET
-Here there will be scripts to for example provide a mapping between gb and sat data,
+The most important step for processing is the collocation of satellite and ground based data, which means selecting pairs of values in both datasets that share the same time, location (nearest neighbours), and have valid values. 
 
+On top of this, the data is also cleaned, with every dataset having slightly different requirements. Each dataset is scaled depending on the unit so they are all comparable, in mol/mol. 
+
+The processed data is saved as an intermediate step and plotted. 
+
+```
+make collocate CONFIG=config_{gas}.yaml
+```
+
+### Perform fits
+
+Many different fits are performed and explored, and evaluated in a consistent way. To perform all, run: 
+
+```
+make fit CONFIG=config_{gas}.yaml
+```
 
 ## Installation
 
@@ -69,7 +114,7 @@ pixi run jupyter lab
 
 ### Contributing
 
-TBD
+This shouldn't happen at the moment but you never know.
 
 
 ### Repository structure

@@ -5,6 +5,7 @@ Download ground based data from NOOA
 
 import logging
 import os
+import zipfile
 from pathlib import Path
 
 import httpx
@@ -43,10 +44,15 @@ def NOAA_ground_based_data(download_path, config):
     print(f"Request URL: {url}")
     print(f"Response status code: {response.status_code}")
     response.raise_for_status()
-    with open(download_path / f"noaa_{gas}_surface_{sampling}.zip", "wb") as f:
+    zip_path = download_path / f"noaa_{gas}_surface_{sampling}.zip"
+    with open(zip_path, "wb") as f:
         f.write(response.content)
 
-    logging.info(f"downloaded NOAA-zip ({gas}-{sampling}) to {download_path!s}")
+    with zipfile.ZipFile(zip_path) as zf:
+        zf.extractall(download_path)
+    zip_path.unlink()
+
+    logging.info(f"downloaded NOAA data ({gas}-{sampling}) to {download_path!s}")
 
 
 def AGAGE_ground_based_data(save_to_path: Path, gas: str) -> None:
@@ -117,12 +123,15 @@ def AGAGE_ground_based_data(save_to_path: Path, gas: str) -> None:
             timeout=10,
         )
 
-        with open(save_to_path / file_name.replace(".nc", ".zip"), "wb") as f:
+        zip_path = save_to_path / file_name.replace(".nc", ".zip")
+        with open(zip_path, "wb") as f:
             f.write(response.content)
 
-    logging.info(
-        f"downloaded AGAGE-zip to {save_to_path / file_name.replace('.nc', '.zip')!s}"
-    )
+        with zipfile.ZipFile(zip_path) as zf:
+            zf.extractall(save_to_path)
+        zip_path.unlink()
+
+    logging.info(f"downloaded AGAGE data to {save_to_path!s}")
 
 
 def satellite_data(download_path: Path, gas: str):
@@ -149,4 +158,10 @@ def satellite_data(download_path: Path, gas: str):
         dataset = "satellite-carbon-dioxide"
     client.retrieve(dataset, request, target=str(target))
 
-    return logging.info(f"downloaded OBS4MIPs {gas} data to {target!s}")
+    extract_path = download_path / "OBS4MIPs"
+    os.makedirs(extract_path, exist_ok=True)
+    with zipfile.ZipFile(target) as zf:
+        zf.extractall(extract_path)
+    target.unlink()
+
+    return logging.info(f"downloaded OBS4MIPs {gas} data to {extract_path!s}")
