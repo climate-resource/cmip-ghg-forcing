@@ -62,3 +62,7 @@ fit: check-config  ## run the configured fits on paired data. Usage: make fit CO
 	pixi run python3 src/local/fits/fit_linear_seasonal.py --config $(CONFIG)
 	pixi run python3 src/local/fits/fit_linear_seasonal_lat.py --config $(CONFIG)
 	pixi run python3 src/local/fits/fit_ml.py --config $(CONFIG)
+
+.PHONY: report
+report: check-config  ## build a PDF report from existing plots. Usage: make report CONFIG=config_ch4.yaml
+	pixi run python3 src/local/report/make_report.py --config $(CONFIG)

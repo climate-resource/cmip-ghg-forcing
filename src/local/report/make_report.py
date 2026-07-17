@@ -1,0 +1,219 @@
+"""
+
+Generate a LaTeX/PDF report summarizing the pipeline outputs for a gas:
+
+raw-data plots, ground/satellite pairing plots, and fit-result plots.
+
+Runs standalone: it only reads the config and whatever plot files
+already exist under plots/<gas>/, it does not re-run any other part of
+the pipeline. If an expected plot is missing, an empty placeholder
+figure is shown in its place instead of failing.
+
+"""
+
+import argparse
+import subprocess
+from pathlib import Path
+
+from local.config import load_config
+
+PLOTS_DIR = Path("plots")
+REPORT_DIR = Path("report")
+
+DATASET_LABELS = {
+    "AGAGE": "AGAGE",
+    "NOAA_insitu": "NOAA in-situ",
+    "NOAA_flask": "NOAA flask",
+}
+
+FIT_LABELS = {
+    "linear": "Linear fit",
+    "linear_lat": "Linear fit with latitude dependence",
+    "nonlinear_lat": "Non-linear fit with latitude dependence",
+    "linear_seasonal": "Linear fit with seasonal dependence",
+    "linear_seasonal_lat": "Linear fit with seasonal and latitude dependence",
+    "ml": "Machine learning fit (random forest)",
+}
+
+# (filename stem template, caption) pairs for the raw-data section, per dataset.
+RAW_PLOTS = {
+    "AGAGE": [
+        ("AGAGE_gb_trends_{gas}", "AGAGE trends"),
+        ("AGAGE_gb_locations_{gas}", "AGAGE station locations"),
+        ("AGAGE_gb_zonal_trends_{gas}", "AGAGE zonal trends"),
+    ],
+    "NOAA_insitu": [
+        ("NOAA_gb_trends_{gas}", "NOAA in-situ trends"),
+        ("NOAA_gb_locations_{gas}", "NOAA in-situ station locations"),
+        ("NOAA_gb_zonal_trends_{gas}", "NOAA in-situ zonal trends"),
+    ],
+    "NOAA_flask": [
+        ("NOAA_flask_trends_{gas}", "NOAA flask trends"),
+        ("NOAA_flask_stationary_locations_{gas}", "NOAA flask station locations"),
+        ("NOAA_flask_trajectories_{gas}", "NOAA flask trajectories"),
+        ("NOAA_flasl_zonal_trends_{gas}", "NOAA flask zonal trends"),
+    ],
+}
+
+
+def escape_latex(text: str) -> str:
+    """Escape characters LaTeX treats specially in ordinary text."""
+    replacements = {
+        "\\": r"\textbackslash{}",
+        "_": r"\_",
+        "%": r"\%",
+        "&": r"\&",
+        "#": r"\#",
+    }
+    for char, escaped in replacements.items():
+        text = text.replace(char, escaped)
+    return text
+
+
+def latex_command(name: str, content: str) -> str:
+    """`\\name{content}`, e.g. latex_command("section", "Intro") -> \\section{Intro}."""
+    return f"\\{name}{{{content}}}"
+
+
+def figure_block(plots_dir: Path, stem: str, caption: str) -> str:
+    """LaTeX for one figure. An empty placeholder if the plot file is missing."""
+    path = plots_dir / f"{stem}.png"
+    caption_tex = escape_latex(caption)
+
+    if path.exists():
+        graphic = latex_command("includegraphics[width=0.8\\textwidth]", str(path.resolve()))
+        body = f"\\centering\n{graphic}\n"
+    else:
+        missing_name = escape_latex(f"{stem}.png")
+        placeholder_text = "Plot not found: " + latex_command("texttt", missing_name)
+        box = latex_command("parbox[c][6cm][c]{0.8\\textwidth}", f"\\centering {placeholder_text}")
+        body = f"\\centering\n\\fbox{{{box}}}\n"
+        caption_tex += " (missing)"
+
+    caption_cmd = latex_command("caption", caption_tex)
+    return f"\\begin{{figure}}[h]\n{body}{caption_cmd}\n\\end{{figure}}\n"
+
+
+def pairing_plots(dataset: str, gas: str):
+    """(stem, caption) pairs for the pairing section, for one dataset."""
+    label = DATASET_LABELS[dataset]
+    return [
+        (f"{dataset}_paired_scatter_{gas}", f"{label}: paired ground vs satellite"),
+        (f"{dataset}_paired_map_{gas}", f"{label}: paired satellite data (map)"),
+    ]
+
+
+def fit_plots(fit_name: str, dataset_or_all: str, gas: str, label: str):
+    """(stem, caption) pairs for the fit section, for one fit/dataset combination."""
+    stem = f"fit_{fit_name}_{dataset_or_all}_{gas}"
+    blocks = [(stem, f"{FIT_LABELS[fit_name]}: {label}")]
+    if fit_name == "linear" and dataset_or_all == "all":
+        blocks.append((f"{stem}_by_lat", f"{FIT_LABELS[fit_name]}: {label}, colored by latitude"))
+    return blocks
+
+
+def build_report(config: dict, config_path: Path) -> str:
+    """Full LaTeX source for the report."""
+    gas = config["gas"]
+    datasets = config["ground_datasets"]
+    fits = config["fits"]
+
+    raw_dir = PLOTS_DIR / gas / "raw"
+    pairing_dir = PLOTS_DIR / gas / "pairing"
+    fit_dir = PLOTS_DIR / gas / "fit"
+
+    dataset_list_tex = ", ".join(DATASET_LABELS[d] for d in datasets)
+    fits_list_tex = ", ".join(FIT_LABELS[f] for f in fits)
+
+    parts = [
+        r"\documentclass[11pt]{article}",
+        r"\usepackage[margin=1in]{geometry}",
+        r"\usepackage{graphicx}",
+        r"\usepackage{hyperref}",
+        r"\usepackage{placeins}",  # \FloatBarrier, keeps figures within their subsection
+        latex_command("title", f"Evaluation of fit performance for {escape_latex(gas)}"),
+        r"\author{}",
+        r"\date{\today}",
+        r"\begin{document}",
+        r"\maketitle",
+    ]
+
+    # Introduction
+    parts.append(latex_command("section", "Introduction"))
+    parts.append(
+        "This report summarizes the input data, ground/satellite pairing, and fit "
+        f"results for {escape_latex(gas)}, generated from config file "
+        f"{latex_command('texttt', escape_latex(str(config_path)))}."
+    )
+    parts.append(r"\begin{itemize}")
+    parts.append(r"\item " + latex_command("textbf", "Gas") + f": {escape_latex(gas)}")
+    parts.append(
+        r"\item "
+        + latex_command("textbf", "Ground-based datasets")
+        + f": {escape_latex(dataset_list_tex)}"
+    )
+    parts.append(
+        r"\item "
+        + latex_command("textbf", "Satellite data")
+        + f": OBS4MIPs C3S Level 3 merged X{escape_latex(gas)} product "
+        "(fixed, not set by the config)"
+    )
+    parts.append(
+        r"\item " + latex_command("textbf", "Fits performed") + f": {escape_latex(fits_list_tex)}"
+    )
+    parts.append(r"\end{itemize}")
+
+    # Input data visualization
+    parts.append(latex_command("section", "Input data visualization"))
+    for dataset in datasets:
+        parts.append(latex_command("subsection", escape_latex(DATASET_LABELS[dataset])))
+        for stem_template, caption in RAW_PLOTS[dataset]:
+            stem = stem_template.format(gas=gas)
+            parts.append(figure_block(raw_dir, stem, caption))
+        parts.append(r"\FloatBarrier")
+
+    # Pairing
+    parts.append(latex_command("section", "Pairing"))
+    for dataset in datasets:
+        parts.append(latex_command("subsection", escape_latex(DATASET_LABELS[dataset])))
+        for stem, caption in pairing_plots(dataset, gas):
+            parts.append(figure_block(pairing_dir, stem, caption))
+        parts.append(r"\FloatBarrier")
+
+    # Fit results
+    parts.append(latex_command("section", "Fit results"))
+    for fit_name in fits:
+        parts.append(
+            latex_command("subsection", escape_latex(FIT_LABELS.get(fit_name, fit_name)))
+        )
+        for dataset in datasets:
+            for stem, caption in fit_plots(fit_name, dataset, gas, DATASET_LABELS[dataset]):
+                parts.append(figure_block(fit_dir, stem, caption))
+        for stem, caption in fit_plots(fit_name, "all", gas, "all datasets combined"):
+            parts.append(figure_block(fit_dir, stem, caption))
+        parts.append(r"\FloatBarrier")
+
+    parts.append(r"\end{document}")
+
+    return "\n".join(parts)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True)
+    args = parser.parse_args()
+
+    config_path = Path(args.config)
+    config = load_config(config_path)
+    gas = config["gas"]
+
+    report_dir = REPORT_DIR / gas
+    report_dir.mkdir(parents=True, exist_ok=True)
+
+    tex_content = build_report(config, config_path)
+    tex_path = report_dir / "report.tex"
+    tex_path.write_text(tex_content)
+
+    subprocess.run(["tectonic", tex_path.name], cwd=report_dir, check=True)
+
+    print(f"Report written to {report_dir / 'report.pdf'}")
