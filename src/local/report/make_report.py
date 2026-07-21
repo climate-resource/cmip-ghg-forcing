@@ -55,6 +55,12 @@ RAW_PLOTS = {
     ],
 }
 
+# (filename stem template, caption) pairs for the OBS4MIPs satellite raw data.
+SATELLITE_RAW_PLOTS = [
+    ("OBS4MIPs_zonal_{gas}", "OBS4MIPs zonal-mean trend"),
+    ("OBS4MIPs_stderr_{gas}", "OBS4MIPs zonal-mean standard error"),
+]
+
 
 def escape_latex(text: str) -> str:
     """Escape characters LaTeX treats specially in ordinary text."""
@@ -206,6 +212,12 @@ def build_report(config: dict, config_path: Path) -> str:
             stem = stem_template.format(gas=gas)
             parts.append(figure_block(raw_dir, stem, caption))
         parts.append(r"\FloatBarrier")
+
+    parts.append(latex_command("subsection", "Satellite (OBS4MIPs)"))
+    for stem_template, caption in SATELLITE_RAW_PLOTS:
+        stem = stem_template.format(gas=gas)
+        parts.append(figure_block(raw_dir, stem, caption))
+    parts.append(r"\FloatBarrier")
 
     # Pairing
     parts.append(latex_command("section", "Pairing"))

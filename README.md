@@ -39,17 +39,10 @@ Data should not be uploaded to git.
 
 ### Visualize input data
 
-To produce a series of useful plots of the ground based data:
+To produce a series of useful plots of the ground based and OBS4MIPs satellite data:
 
 ```
 make visualize CONFIG=config_{gas}.yaml
-```
-
-To visualize OBS4MIPs data, run the script singularly for now:
-
-```
-pixi run python3 averaging_kernels.py
-pixi run python3 OBS4MIP.py
 ```
 
 Plots should not be uploaded to git. 

@@ -43,10 +43,11 @@ download: check-config  ## download raw ground-based and satellite data. Usage: 
 	pixi run python3 src/local/download/main.py --config $(CONFIG)
 
 .PHONY: visualize
-visualize: check-config  ## plot the raw ground-based input data. Usage: make visualize CONFIG=config_ch4.yaml
+visualize: check-config  ## plot the raw ground-based and satellite input data. Usage: make visualize CONFIG=config_ch4.yaml
 	pixi run python3 src/local/visualization/AGAGE_data.py --config $(CONFIG) --trends --locations --zonal
 	pixi run python3 src/local/visualization/NOAA_data.py --config $(CONFIG) --trends --locations --zonal
 	pixi run python3 src/local/visualization/NOAA_flask.py --config $(CONFIG) --trends --locations --trajectories --zonal
+	pixi run python3 src/local/visualization/OBS4MIPs.py --config $(CONFIG) --zonal
 
 .PHONY: collocate
 collocate: check-config  ## collocate/pair ground-based and satellite data. Usage: make collocate CONFIG=config_ch4.yaml
@@ -66,3 +67,11 @@ fit: check-config  ## run the configured fits on paired data. Usage: make fit CO
 .PHONY: report
 report: check-config  ## build a PDF report from existing plots. Usage: make report CONFIG=config_ch4.yaml
 	pixi run python3 src/local/report/make_report.py --config $(CONFIG)
+
+
+.PHONY: endtoend
+endtoend: check-config  ## Runs all steps: visualize the raw data, collocate the data, run the fits, and generate the report. Usage: make endtoend CONFIG=config_{gas}.yaml
+	$(MAKE) visualize CONFIG=$(CONFIG)
+	$(MAKE) collocate CONFIG=$(CONFIG)
+	$(MAKE) fit CONFIG=$(CONFIG)
+	$(MAKE) report CONFIG=$(CONFIG)
