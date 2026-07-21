@@ -26,6 +26,10 @@ help:  ## print short description of each target
 pre-commit:  ## run pre-commit on all files in the repository
 	pixi run pre-commit run --all-files
 
+.PHONY: test
+test:  ## run the test suite
+	pixi run pytest tests/
+
 .PHONY: virtual-environment
 virtual-environment:  ## update virtual environment, create a new one if it doesn't already exist
 	pixi install
