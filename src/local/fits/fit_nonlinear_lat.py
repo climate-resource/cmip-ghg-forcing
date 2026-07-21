@@ -23,8 +23,14 @@ from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
 from local.config import load_config
-from local.processing.utils import get_plots_dir
-from local.processing.utils_fits import evaluate, print_metrics, split_paired
+from local.processing.utils import get_eval_dir, get_plots_dir
+from local.processing.utils_fits import (
+    build_eval_rows,
+    evaluate,
+    print_metrics,
+    run_all_datasets,
+    split_paired,
+)
 
 FIT_NAME = "nonlinear_lat"
 PAIRED_DIR = Path("data/paired")
@@ -115,6 +121,8 @@ def fit_and_report(  # noqa: PLR0913
         plots_dir,
     )
 
+    return build_eval_rows(name, train, train_metrics, test, test_metrics)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -141,13 +149,4 @@ if __name__ == "__main__":
         raise SystemExit(0)
 
     plots_dir = get_plots_dir(gas, "fit")
-
-    for name, paired in paired_datasets.items():
-        fit_and_report(
-            paired, gas, name, f"fit_nonlinear_lat_{name}_{gas}", plots_dir
-        )
-
-    combined = xr.concat(paired_datasets.values(), dim="points")
-    fit_and_report(
-        combined, gas, "all datasets combined", f"fit_nonlinear_lat_all_{gas}", plots_dir
-    )
+    run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)

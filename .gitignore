@@ -1,7 +1,6 @@
 # Project specific
-plots/
 data/
-reports/
+results/
 
 # Claude
 CLAUDE.md

@@ -16,14 +16,24 @@ NOAA_DIR = DATA_DIR / "ground_based_data" / "NOAA"
 
 SAT_DEFAULT = 1.0e20
 
-PLOTS_DIR = Path("plots")
+RESULTS_DIR = Path("results")
+PLOTS_DIR = RESULTS_DIR / "plots"
+EVAL_DIR = RESULTS_DIR / "eval"
+REPORT_DIR = RESULTS_DIR / "report"
 
 
 def get_plots_dir(gas: str, stage: str) -> Path:
-    """Return plots/<gas>/<stage>/, creating it if missing."""
+    """Return results/plots/<gas>/<stage>/, creating it if missing."""
     plots_dir = PLOTS_DIR / gas / stage
     plots_dir.mkdir(parents=True, exist_ok=True)
     return plots_dir
+
+
+def get_eval_dir(gas: str) -> Path:
+    """Return results/eval/<gas>/, creating it if missing."""
+    eval_dir = EVAL_DIR / gas
+    eval_dir.mkdir(parents=True, exist_ok=True)
+    return eval_dir
 
 
 def get_clean_sat_data(gas: str):

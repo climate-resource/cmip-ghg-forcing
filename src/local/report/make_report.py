@@ -4,10 +4,10 @@ Generate a LaTeX/PDF report summarizing the pipeline outputs for a gas:
 
 raw-data plots, ground/satellite pairing plots, and fit-result plots.
 
-Runs standalone: it only reads the config and whatever plot files
-already exist under plots/<gas>/, it does not re-run any other part of
-the pipeline. If an expected plot is missing, an empty placeholder
-figure is shown in its place instead of failing.
+Runs standalone: it only reads the config and whatever plot/eval files
+already exist under results/<gas>/, it does not re-run any other part
+of the pipeline. If an expected plot or eval CSV is missing, an empty
+placeholder is shown in its place instead of failing.
 
 """
 
@@ -15,10 +15,10 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from local.config import load_config
+import pandas as pd
 
-PLOTS_DIR = Path("plots")
-REPORT_DIR = Path("report")
+from local.config import load_config
+from local.processing.utils import EVAL_DIR, PLOTS_DIR, REPORT_DIR
 
 DATASET_LABELS = {
     "AGAGE": "AGAGE",
@@ -94,6 +94,39 @@ def figure_block(plots_dir: Path, stem: str, caption: str) -> str:
     return f"\\begin{{figure}}[h]\n{body}{caption_cmd}\n\\end{{figure}}\n"
 
 
+def eval_table_block(eval_dir: Path, fits: list[str]) -> str:
+    """LaTeX table of eval metrics across all fits for this gas
+    """
+    frames = [pd.read_csv(eval_dir / f"{f}.csv") for f in fits if (eval_dir / f"{f}.csv").exists()]
+    if not frames:
+        return "No evaluation metrics found.\n"
+
+    df = pd.concat(frames, ignore_index=True)
+    df["fit_name"] = df["fit_name"].map(lambda f: FIT_LABELS.get(f, f))
+
+    header = " & ".join(["Fit", "Dataset", "Split", "RMSE", "R2", "MAE", "N"]) + r" \\ \hline"
+    rows_tex = [
+        " & ".join(
+            [
+                escape_latex(str(r["fit_name"])),
+                escape_latex(str(r["dataset"])),
+                escape_latex(str(r["split"])),
+                f"{r['rmse']:.3e}",
+                f"{r['r2']:.4f}",
+                f"{r['mae']:.3e}",
+                str(int(r["n_points"])),
+            ]
+        )
+        + r" \\"
+        for _, r in df.iterrows()
+    ]
+    return (
+        "\\begin{longtable}{>{\\raggedright\\arraybackslash}p{3.2cm}llrrrr}\n"
+        f"{header}\n" + "\n".join(rows_tex) + "\n"
+        "\\end{longtable}\n"
+    )
+
+
 def pairing_plots(dataset: str, gas: str):
     """(stem, caption) pairs for the pairing section, for one dataset."""
     label = DATASET_LABELS[dataset]
@@ -130,6 +163,8 @@ def build_report(config: dict, config_path: Path) -> str:
         r"\usepackage[margin=1in]{geometry}",
         r"\usepackage{graphicx}",
         r"\usepackage{hyperref}",
+        r"\usepackage{array}",
+        r"\usepackage{longtable}",
         r"\usepackage{placeins}",  # \FloatBarrier, keeps figures within their subsection
         latex_command("title", f"Evaluation of fit performance for {escape_latex(gas)}"),
         r"\author{}",
@@ -182,6 +217,9 @@ def build_report(config: dict, config_path: Path) -> str:
 
     # Fit results
     parts.append(latex_command("section", "Fit results"))
+    parts.append(latex_command("subsection", "Evaluation metrics"))
+    parts.append(eval_table_block(EVAL_DIR / gas, fits))
+    parts.append(r"\FloatBarrier")
     for fit_name in fits:
         parts.append(
             latex_command("subsection", escape_latex(FIT_LABELS.get(fit_name, fit_name)))
