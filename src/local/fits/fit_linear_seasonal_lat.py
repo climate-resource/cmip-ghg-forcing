@@ -34,6 +34,7 @@ from local.processing.utils_fits import (
     evaluate,
     print_metrics,
     run_all_datasets,
+    save_fit_result,
     split_paired,
 )
 
@@ -68,6 +69,12 @@ def predict(a: float, b: float, c: float, d: float, paired: xr.Dataset):
     angle = seasonal_angle(paired["time"].to_numpy())
     lat = paired["lat"].to_numpy()
     return (a * np.sin(angle) + b * np.cos(angle) + c * lat + d) * sat
+
+
+def describe(params: tuple) -> str:
+    """Human-readable formula string for the persisted fit result."""
+    a, b, c, d = params
+    return f"ground = ({a:.4g}*sin + {b:.4g}*cos + {c:.4g}*lat + {d:.4g}) * satellite"
 
 
 def plot_fit(  # noqa: PLR0913
@@ -165,3 +172,8 @@ if __name__ == "__main__":
 
     plots_dir = get_plots_dir(gas, "fit")
     run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
+
+    combined = xr.concat(paired_datasets.values(), dim="points")
+    save_fit_result(
+        gas, FIT_NAME, fit_linear_seasonal_lat, predict, describe, combined
+    )

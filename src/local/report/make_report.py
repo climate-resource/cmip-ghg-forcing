@@ -32,6 +32,19 @@ FIT_LABELS = {
     "nonlinear_lat": "Non-linear fit with latitude dependence",
     "linear_seasonal": "Linear fit with seasonal dependence",
     "linear_seasonal_lat": "Linear fit with seasonal and latitude dependence",
+    "linear_unc_weight": "Linear fit (uncertainty-weighted)",
+    "linear_lat_unc_weight": (
+        "Linear fit with latitude dependence (uncertainty-weighted)"
+    ),
+    "nonlinear_lat_unc_weight": (
+        "Non-linear fit with latitude dependence (uncertainty-weighted)"
+    ),
+    "linear_seasonal_unc_weight": (
+        "Linear fit with seasonal dependence (uncertainty-weighted)"
+    ),
+    "linear_seasonal_lat_unc_weight": (
+        "Linear fit with seasonal and latitude dependence (uncertainty-weighted)"
+    ),
     "ml": "Machine learning fit (random forest)",
 }
 
@@ -109,27 +122,39 @@ def eval_table_block(eval_dir: Path, fits: list[str]) -> str:
 
     df = pd.concat(frames, ignore_index=True)
     df["fit_name"] = df["fit_name"].map(lambda f: FIT_LABELS.get(f, f))
+    has_chi2 = "chi2_red" in df.columns
 
-    header = " & ".join(["Fit", "Dataset", "Split", "RMSE", "R2", "MAE", "N"]) + r" \\ \hline"
-    rows_tex = [
-        " & ".join(
-            [
-                escape_latex(str(r["fit_name"])),
-                escape_latex(str(r["dataset"])),
-                escape_latex(str(r["split"])),
-                f"{r['rmse']:.3e}",
-                f"{r['r2']:.4f}",
-                f"{r['mae']:.3e}",
-                str(int(r["n_points"])),
-            ]
-        )
-        + r" \\"
-        for _, r in df.iterrows()
-    ]
+    header_cols = ["Fit", "Dataset", "Split", "RMSE", "R2", "MAE", "N"]
+    if has_chi2:
+        header_cols.append("Chi2\\_red")
+    header = " & ".join(header_cols) + r" \\ \hline"
+
+    def chi2_cell(value) -> str:
+        return "--" if pd.isna(value) else f"{value:.3e}"
+
+    rows_tex = []
+    for _, r in df.iterrows():
+        row = [
+            escape_latex(str(r["fit_name"])),
+            escape_latex(str(r["dataset"])),
+            escape_latex(str(r["split"])),
+            f"{r['rmse']:.3e}",
+            f"{r['r2']:.4f}",
+            f"{r['mae']:.3e}",
+            str(int(r["n_points"])),
+        ]
+        if has_chi2:
+            row.append(chi2_cell(r.get("chi2_red")))
+        rows_tex.append(" & ".join(row) + r" \\")
+
+    base_col_spec = ">{\\raggedright\\arraybackslash}p{3.2cm}llrrrr"
+    col_spec = base_col_spec + ("r" if has_chi2 else "")
     return (
-        "\\begin{longtable}{>{\\raggedright\\arraybackslash}p{3.2cm}llrrrr}\n"
+        "\\begingroup\\footnotesize\n"
+        f"\\begin{{longtable}}{{{col_spec}}}\n"
         f"{header}\n" + "\n".join(rows_tex) + "\n"
         "\\end{longtable}\n"
+        "\\endgroup\n"
     )
 
 
@@ -146,7 +171,7 @@ def fit_plots(fit_name: str, dataset_or_all: str, gas: str, label: str):
     """(stem, caption) pairs for the fit section, for one fit/dataset combination."""
     stem = f"fit_{fit_name}_{dataset_or_all}_{gas}"
     blocks = [(stem, f"{FIT_LABELS[fit_name]}: {label}")]
-    if fit_name == "linear" and dataset_or_all == "all":
+    if fit_name == "linear_unc_weight" and dataset_or_all == "all":
         blocks.append((f"{stem}_by_lat", f"{FIT_LABELS[fit_name]}: {label}, colored by latitude"))
     return blocks
 
@@ -196,9 +221,8 @@ def build_report(config: dict, config_path: Path) -> str:
     parts.append(
         r"\item "
         + latex_command("textbf", "Satellite data")
-        + f": OBS4MIPs C3S Level 3 merged X{escape_latex(gas)} product "
-        "(fixed, not set by the config)"
-    )
+        + f": OBS4MIPs C3S Level 3 merged X{escape_latex(gas).upper()} product "
+        )
     parts.append(
         r"\item " + latex_command("textbf", "Fits performed") + f": {escape_latex(fits_list_tex)}"
     )
@@ -242,6 +266,15 @@ def build_report(config: dict, config_path: Path) -> str:
         for stem, caption in fit_plots(fit_name, "all", gas, "all datasets combined"):
             parts.append(figure_block(fit_dir, stem, caption))
         parts.append(r"\FloatBarrier")
+
+    # Scaling
+    parts.append(latex_command("section", "Scaling"))
+    scaling_dir = PLOTS_DIR / gas / "scaling"
+    for fit_name in fits:
+        stem = f"OBS4MIPs_diff_{fit_name}_{gas}"
+        caption = f"{FIT_LABELS.get(fit_name, fit_name)}: scaled minus original (zonal mean)"
+        parts.append(figure_block(scaling_dir, stem, caption))
+    parts.append(r"\FloatBarrier")
 
     parts.append(r"\end{document}")
 

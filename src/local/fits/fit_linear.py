@@ -28,6 +28,7 @@ from local.processing.utils_fits import (
     evaluate,
     print_metrics,
     run_all_datasets,
+    save_fit_result,
     split_paired,
 )
 
@@ -55,6 +56,12 @@ def fit_linear(paired: xr.Dataset):
 def predict(sf: float, paired: xr.Dataset):
     """Predicted ground values for a fitted scaling factor."""
     return sf * paired["satellite"].to_numpy()
+
+
+def describe(params: tuple) -> str:
+    """Human-readable formula string for the persisted fit result."""
+    (sf,) = params
+    return f"ground = {sf:.4f} * satellite"
 
 
 def plot_fit(  # noqa: PLR0913
@@ -182,3 +189,6 @@ if __name__ == "__main__":
         fit_and_report,
         combined_kwargs={"plot_by_lat": True},
     )
+
+    combined = xr.concat(paired_datasets.values(), dim="points")
+    save_fit_result(gas, FIT_NAME, fit_linear, predict, describe, combined)

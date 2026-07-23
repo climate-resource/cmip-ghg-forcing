@@ -36,13 +36,15 @@ def get_eval_dir(gas: str) -> Path:
     return eval_dir
 
 
+def get_sat_filename_stem(gas: str) -> str:
+    """Filename (no extension) of the OBS4MIPs file for this gas."""
+    file_end = "-GHG_PRODUCTS-MERGED-MERGED-OBS4MIPS-MERGED-v4.6"
+    return f"200301_202312-C3S-L3_X{gas.upper()}{file_end}"
+
+
 def get_clean_sat_data(gas: str):
     """Get sat data of given specie"""
-    file_end = "-GHG_PRODUCTS-MERGED-MERGED-OBS4MIPS-MERGED-v4.6.nc"
-
-    sat_data = xr.open_dataset(
-        f"{SAT_DIR}/200301_202312-C3S-L3_X{gas.upper()}{file_end}"
-    )
+    sat_data = xr.open_dataset(f"{SAT_DIR}/{get_sat_filename_stem(gas)}.nc")
     sat_data = clean_sat(sat_data, gas)
     sat_data = set_time_at_start_of_month(sat_data)
     return sat_data
@@ -53,8 +55,11 @@ def clean_sat(sat: xr.Dataset, gas: str):
     sat = sat.copy()
 
     name = "x" + gas
-    sat[name] = sat[name].where(sat[name] >= 0)
-    sat[name] = sat[name].where(sat[name] != SAT_DEFAULT)
+    valid = (sat[name] >= 0) & (sat[name] != SAT_DEFAULT)
+    sat[name] = sat[name].where(valid)
+
+    stderr_name = f"{name}_stderr"
+    sat[stderr_name] = sat[stderr_name].where(valid)
 
     return sat
 
@@ -138,7 +143,16 @@ def get_station_code(filename: str):
 
 
 def collocate_ground_satellite(  # noqa: PLR0913
-    file_names, sat_ds, gas, lat_attr, lon_attr, value_var, qc_filter=False
+    file_names,
+    sat_ds,
+    gas,
+    lat_attr,
+    lon_attr,
+    value_var,
+    qc_filter=False,
+    std_dev_var=None,
+    count_var=None,
+    repeatability_var=None,
 ):
     """
     Collocate fixed-location ground station data onto the satellite grid.
@@ -154,7 +168,7 @@ def collocate_ground_satellite(  # noqa: PLR0913
     file_names : list[str] or list[Path]
         Ground-based NetCDF files, one fixed station per file.
     sat_ds : xr.Dataset
-        Satellite dataset containing x{gas}.
+        Satellite dataset containing x{gas} and x{gas}_stderr.
     gas : str
         Gas name, e.g. "ch4".
     lat_attr, lon_attr : str
@@ -163,6 +177,14 @@ def collocate_ground_satellite(  # noqa: PLR0913
         Name of the ground measurement variable.
     qc_filter : bool
         If True, drop observations rejected by NOAA's qcflag variable.
+    std_dev_var, count_var : str, optional
+        Names of the within-month standard deviation and observation-count
+        variables used to compute the monthly mean's standard error,
+        sigma_ground = std_dev / sqrt(count) (NOAA in-situ convention).
+    repeatability_var : str, optional
+        Name of an additional instrument repeatability variable, combined
+        in quadrature with the std_dev/count term (AGAGE convention):
+        sigma_ground = sqrt(repeatability**2 + (std_dev/sqrt(count))**2).
 
     Returns
     -------
@@ -171,9 +193,11 @@ def collocate_ground_satellite(  # noqa: PLR0913
         (time, lat, lon) combinations where both ground and satellite
         data exist, both in satellite mole fraction units. Includes a
         "weight" variable, always 1 since these are already genuine
-        monthly values.
+        monthly values, plus "sigma_ground" and "sigma_satellite"
+        (standard errors, same units as "ground"/"satellite").
     """
     station_grids = []
+    station_sigma_grids = []
 
     for fname in file_names:
         obs = xr.open_dataset(fname)
@@ -207,6 +231,16 @@ def collocate_ground_satellite(  # noqa: PLR0913
             values.reindex(lat=sat_ds.lat, lon=sat_ds.lon, time=sat_ds.time)
         )
 
+        # standard error of the monthly mean, same units as "values"
+        sigma = obs[std_dev_var] / np.sqrt(obs[count_var])
+        if repeatability_var is not None:
+            sigma = np.sqrt(obs[repeatability_var] ** 2 + sigma**2)
+        sigma = sigma / get_scaling(gas)
+        sigma = sigma.expand_dims(lat=[nearest.lat.item()], lon=[nearest.lon.item()])
+        station_sigma_grids.append(
+            sigma.reindex(lat=sat_ds.lat, lon=sat_ds.lon, time=sat_ds.time)
+        )
+
         obs.close()
 
     # combine stations, averaging where two stations share a grid cell
@@ -216,17 +250,27 @@ def collocate_ground_satellite(  # noqa: PLR0913
     # these are already genuine monthly values, so weight them fully
     weight = xr.ones_like(ground)
 
+    # combine stations sharing a grid cell via RMS, same simplification
+    # level as the plain mean used for "ground" above
+    sigma_ground = xr.concat(station_sigma_grids, dim="station")
+    sigma_ground = np.sqrt((sigma_ground**2).mean(dim="station", skipna=True))
+    sigma_ground = sigma_ground.transpose(*sat_ds[f"x{gas}"].dims)
+
     paired = xr.Dataset(
         data_vars=dict(
             satellite=sat_ds[f"x{gas}"],
             ground=ground,
             weight=weight,
+            sigma_ground=sigma_ground,
+            sigma_satellite=sat_ds[f"x{gas}_stderr"],
         )
     )
 
-    # keep only points where both ground and satellite exist
+    # keep only points where both ground and satellite exist -- restricted
+    # to these three so adding sigma_ground/sigma_satellite doesn't change
+    # which points survive
     paired = paired.stack(points=("time", "lat", "lon"))
-    paired = paired.dropna(dim="points", how="any")
+    paired = paired.dropna(dim="points", how="any", subset=["satellite", "ground", "weight"])
     return paired.reset_index("points")
 
 
@@ -257,7 +301,13 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
         (time, lat, lon) combinations where both ground and satellite
         data exist, both in satellite mole fraction units. Includes a
         "weight" variable: the fraction of days in that month with a
-        contributing observation, capped at 1.
+        contributing observation, capped at 1; plus "sigma_ground" and
+        "sigma_satellite" standard errors (same units as "ground"/
+        "satellite"). sigma_ground combines each event's own instrument
+        uncertainty (value_unc) with the natural spread of the events
+        landing in the same month/grid cell, in quadrature; for months
+        with a single flask event, only the instrument term is available
+        (a likely underestimate of the true uncertainty).
     """
     rows = []
 
@@ -268,6 +318,7 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
         # drop non-physical readings, then scale ground data (ppb) down
         # to match the satellite's raw mole fraction units
         value = obs["value"].where(obs["value"] > 0) / get_scaling(gas)
+        value_unc = obs["value_unc"] / get_scaling(gas)
 
         obs_lat = xr.DataArray(obs["latitude"].values, dims="obs")
         obs_lon = xr.DataArray(obs["longitude"].values, dims="obs")
@@ -286,6 +337,7 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
                     "lat": nearest_lat,
                     "lon": nearest_lon,
                     "ground": value.values,
+                    "value_unc": value_unc.values,
                     "day": time.normalize(),
                 }
             )
@@ -296,11 +348,21 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
     all_obs = pd.concat(rows, ignore_index=True)
     all_obs = all_obs.dropna(subset=["ground"])
 
+    def combine_sigma(group: pd.DataFrame) -> float:
+        n = len(group)
+        if n == 1:
+            return float(group["value_unc"].iloc[0])
+        sigma_instr = np.sqrt(np.mean(group["value_unc"].to_numpy() ** 2)) / np.sqrt(n)
+        sigma_natural = group["ground"].std(ddof=1) / np.sqrt(n)
+        return float(np.sqrt(sigma_instr**2 + sigma_natural**2))
+
     # average observations that land in the same month and grid cell; weight
     # by the fraction of the month's days that were actually sampled
-    grouped = all_obs.groupby(["time", "lat", "lon"], as_index=False).agg(
-        ground=("ground", "mean"), n_days=("day", "nunique")
-    )
+    groups = all_obs.groupby(["time", "lat", "lon"])
+    grouped = groups.agg(ground=("ground", "mean"), n_days=("day", "nunique")).reset_index()
+    sigma_ground = groups.apply(combine_sigma).rename("sigma_ground").reset_index()
+    grouped = grouped.merge(sigma_ground, on=["time", "lat", "lon"])
+
     grouped["weight"] = (grouped["n_days"] / grouped["time"].dt.days_in_month).clip(
         upper=1.0
     )
@@ -309,6 +371,11 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
     grouped = grouped[grouped["time"].isin(sat_ds.time.values)]
 
     satellite = sat_ds[f"x{gas}"].sel(
+        time=xr.DataArray(grouped["time"].to_numpy(), dims="points"),
+        lat=xr.DataArray(grouped["lat"].to_numpy(), dims="points"),
+        lon=xr.DataArray(grouped["lon"].to_numpy(), dims="points"),
+    )
+    sigma_satellite = sat_ds[f"x{gas}_stderr"].sel(
         time=xr.DataArray(grouped["time"].to_numpy(), dims="points"),
         lat=xr.DataArray(grouped["lat"].to_numpy(), dims="points"),
         lon=xr.DataArray(grouped["lon"].to_numpy(), dims="points"),
@@ -323,6 +390,8 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
                 {"units": satellite.attrs.get("units", "1")},
             ),
             weight=("points", grouped["weight"].to_numpy()),
+            sigma_ground=("points", grouped["sigma_ground"].to_numpy()),
+            sigma_satellite=("points", sigma_satellite.data),
         ),
         coords=dict(
             time=("points", grouped["time"].to_numpy()),
@@ -331,7 +400,7 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
         ),
     )
 
-    return paired.dropna(dim="points", how="any")
+    return paired.dropna(dim="points", how="any", subset=["satellite", "ground", "weight"])
 
 
 def seasonal_angle(time):

@@ -49,6 +49,8 @@ if __name__ == "__main__":
         lon_attr="site_longitude",
         value_var="value",
         qc_filter=True,
+        std_dev_var="value_std_dev",
+        count_var="nvalue",
     )
 
     PAIRED_DIR.mkdir(parents=True, exist_ok=True)

@@ -42,6 +42,7 @@ from local.processing.utils_fits import (
     evaluate,
     print_metrics,
     run_all_datasets,
+    save_fit_result,
     split_paired,
 )
 
@@ -83,6 +84,15 @@ def fit_ml(paired: xr.Dataset):
 def predict(model: RandomForestRegressor, paired: xr.Dataset):
     """Predicted ground values from a fitted model."""
     return model.predict(build_features(paired))
+
+
+def describe(params: tuple) -> str:
+    """Human-readable description for the persisted fit result.
+
+    Unlike the other fit_*.py scripts, the forest has no closed-form
+    formula to report -- params here is just (model,).
+    """
+    return "Random forest regressor (satellite, lat, sin(month), cos(month) -> ground)"
 
 
 def plot_fit(  # noqa: PLR0913
@@ -172,3 +182,6 @@ if __name__ == "__main__":
 
     plots_dir = get_plots_dir(gas, "fit")
     run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
+
+    combined = xr.concat(paired_datasets.values(), dim="points")
+    save_fit_result(gas, FIT_NAME, fit_ml, predict, describe, combined)

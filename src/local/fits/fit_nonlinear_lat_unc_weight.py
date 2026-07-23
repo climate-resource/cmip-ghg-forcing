@@ -1,0 +1,195 @@
+"""
+
+Non-linear fit with latitude dependence, weighted by ground measurement uncertainty
+
+Fit a scaling factor that varies quadratically with latitude,
+ground = (a + b*lat + c*lat^2) * satellite, between paired ground-based
+and satellite data, using scikit-learn, weighted by
+weight / sigma_ground**2 -- the existing coverage weight combined with
+inverse-variance weighting from the ground measurement uncertainty
+(sigma_ground, computed at pairing time from each source's own
+uncertainty fields). Points without a usable sigma_ground (missing,
+zero, or negative) are dropped before fitting.
+
+Also reports the reduced chi-squared of the fit: residuals measured
+against sigma_ground, normalized by the degrees of freedom. Close to 1
+means sigma_ground is well-calibrated for this model; much greater
+than 1 flags either underestimated uncertainty or a model that's
+missing structure; much less than 1 flags overestimated uncertainty.
+
+Otherwise identical to fit_nonlinear_lat.py: run separately on each
+paired dataset and once more on all of them pooled together, same
+train/test split and RMSE/R2/MAE reporting (now weighted by the
+combined weight).
+
+"""
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+import xarray as xr
+from matplotlib import pyplot as plt
+from sklearn.linear_model import LinearRegression
+
+from local.config import load_config
+from local.processing.utils import get_eval_dir, get_plots_dir
+from local.processing.utils_fits import (
+    build_eval_rows,
+    compute_fit_weight,
+    evaluate,
+    filter_valid_sigma,
+    print_metrics,
+    reduced_chi_squared,
+    run_all_datasets,
+    save_fit_result,
+    split_paired,
+)
+
+FIT_NAME = "nonlinear_lat_unc_weight"
+PAIRED_DIR = Path("data/paired")
+
+
+def design_matrix(paired: xr.Dataset) -> np.ndarray:
+    """Design matrix for ground = (a + b*lat + c*lat^2) * satellite."""
+    sat = paired["satellite"].to_numpy()
+    lat = paired["lat"].to_numpy()
+    return np.column_stack([sat, sat * lat, sat * lat**2])
+
+
+def fit_nonlinear_lat_unc_weight(paired: xr.Dataset):
+    """Fit ground = (a + b*lat + c*lat^2) * satellite, forced through zero.
+
+    Weighted by weight / sigma_ground**2 (see module docstring).
+    """
+    paired = filter_valid_sigma(paired)
+    x = design_matrix(paired)
+    y = paired["ground"].to_numpy()
+    fit_weight = compute_fit_weight(paired)
+
+    model = LinearRegression(fit_intercept=False)
+    model.fit(x, y, sample_weight=fit_weight)
+
+    a, b, c = model.coef_
+    return a, b, c
+
+
+def predict(a: float, b: float, c: float, paired: xr.Dataset):
+    """Predicted ground values for a fitted (a, b, c)."""
+    sat = paired["satellite"].to_numpy()
+    lat = paired["lat"].to_numpy()
+    return (a + b * lat + c * lat**2) * sat
+
+
+def describe(params: tuple) -> str:
+    """Human-readable formula string for the persisted fit result."""
+    a, b, c = params
+    return f"ground = ({a:.4g} + {b:.4g}*lat + {c:.4g}*lat^2) * satellite"
+
+
+def plot_fit(  # noqa: PLR0913
+    paired: xr.Dataset,
+    a: float,
+    b: float,
+    c: float,
+    gas: str,
+    title: str,
+    save_file_name: str,
+    plots_dir: Path,
+):
+    """Scatter plot of fitted vs observed ground values, with a 1:1 reference line.
+
+    Point opacity is proportional to paired["weight"] (coverage) --
+    unrelated to the sigma_ground-based weighting used to fit.
+    """
+    y = paired["ground"].to_numpy()
+    alpha = paired["weight"].to_numpy()
+    fitted = predict(a, b, c, paired)
+
+    plt.scatter(y, fitted, alpha=alpha, label=f"paired data (n={len(y)})")
+
+    lims = [min(y.min(), fitted.min()), max(y.max(), fitted.max())]
+    plt.plot(lims, lims, "k--", label="1:1")
+
+    plt.xlabel(f"Observed ground x{gas}")
+    plt.ylabel(f"Fitted ground x{gas}")
+    plt.title(f"{title}\nfit: sf(lat) = {a:.4g} + {b:.4g}*lat + {c:.4g}*lat^2")
+    plt.legend()
+    plt.grid(True)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300)
+    plt.close()
+
+
+def fit_and_report(  # noqa: PLR0913
+    paired: xr.Dataset, gas: str, name: str, save_file_name: str, plots_dir: Path
+):
+    """Split, fit, evaluate on train/test, and plot the test set."""
+    paired = filter_valid_sigma(paired)
+    train, test = split_paired(paired)
+    a, b, c = fit_nonlinear_lat_unc_weight(train)
+
+    train_weight = compute_fit_weight(train)
+    test_weight = compute_fit_weight(test)
+    train_pred = predict(a, b, c, train)
+    test_pred = predict(a, b, c, test)
+
+    train_metrics = evaluate(train["ground"], train_pred, train_weight)
+    test_metrics = evaluate(test["ground"], test_pred, test_weight)
+
+    n_params = design_matrix(train).shape[1]
+    train_metrics["chi2_red"] = reduced_chi_squared(
+        train["ground"].to_numpy() - train_pred, train["sigma_ground"].to_numpy(), n_params
+    )
+    test_metrics["chi2_red"] = reduced_chi_squared(
+        test["ground"].to_numpy() - test_pred, test["sigma_ground"].to_numpy(), n_params
+    )
+
+    print(f"{name}: sf(lat) = {a:.4g} + {b:.4g}*lat + {c:.4g}*lat^2")
+    print_metrics("train", train_metrics)
+    print_metrics("test", test_metrics)
+
+    plot_fit(
+        test,
+        a,
+        b,
+        c,
+        gas,
+        f"Non-linear lat fit (unc weighted): {name} ({gas}, test set)",
+        save_file_name,
+        plots_dir,
+    )
+
+    return build_eval_rows(name, train, train_metrics, test, test_metrics)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True)
+    args = parser.parse_args()
+
+    config = load_config(args.config)
+    gas = config["gas"]
+
+    if FIT_NAME not in config["fits"]:
+        print(f"{FIT_NAME} not in fits for this config, skipping")
+        raise SystemExit(0)
+
+    paired_datasets = {}
+    for name in config["ground_datasets"]:
+        path = PAIRED_DIR / f"{name}_{gas}_paired.nc"
+        if path.exists():
+            paired_datasets[name] = xr.open_dataset(path)
+        else:
+            print(f"No paired data at {path}, skipping {name}")
+
+    if not paired_datasets:
+        print(f"No paired data available for {gas}, skipping {FIT_NAME} fit")
+        raise SystemExit(0)
+
+    plots_dir = get_plots_dir(gas, "fit")
+    run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
+
+    combined = xr.concat(paired_datasets.values(), dim="points")
+    save_fit_result(
+        gas, FIT_NAME, fit_nonlinear_lat_unc_weight, predict, describe, combined
+    )

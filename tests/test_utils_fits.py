@@ -7,16 +7,20 @@ are what actually persists those numbers for the report -- bugs here
 would silently corrupt every fit comparison, not just one.
 """
 
+import cloudpickle
 import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
 
+import local.processing.utils_fits as utils_fits
 from local.processing.utils_fits import (
+    FitResult,
     build_eval_rows,
     evaluate,
     run_all_datasets,
     save_eval_csv,
+    save_fit_result,
     split_paired,
 )
 
@@ -116,6 +120,23 @@ def test_save_eval_csv_writes_expected_columns(tmp_path):
     assert df["n_points"].tolist() == [8, 2]
 
 
+def _fake_fit(paired):
+    return 2.0
+
+
+def _fake_predict(sf, paired):
+    return sf * paired["satellite"].to_numpy()
+
+
+def _fake_describe(params):
+    (sf,) = params
+    return f"ground = {sf} * satellite"
+
+
+def _fake_multi_fit(paired):
+    return (1.0, 2.0, 3.0)
+
+
 def test_run_all_datasets_runs_each_dataset_plus_combined_and_saves(tmp_path):
     paired_datasets = {"AGAGE": make_paired(4), "NOAA_flask": make_paired(6)}
     calls = []
@@ -145,3 +166,43 @@ def test_run_all_datasets_runs_each_dataset_plus_combined_and_saves(tmp_path):
 
     df = pd.read_csv(tmp_path / "linear.csv")
     assert len(df) == 6  # 3 groups (AGAGE, NOAA_flask, combined) x 2 splits (train/test)
+
+
+def test_save_fit_result_persists_a_loadable_artifact(tmp_path, monkeypatch):
+    """save_fit_result's whole point: scale_satellite_data.py should be able to
+    joblib.load the file back and call predict() without importing anything
+    fit-specific -- this checks that round trip end to end."""
+    monkeypatch.setattr(utils_fits, "FITS_DIR", tmp_path)
+    paired = make_paired(6)
+
+    result = save_fit_result(
+        "ch4", "fake_fit", _fake_fit, _fake_predict, _fake_describe, paired
+    )
+
+    assert isinstance(result, FitResult)
+    assert result.params == (2.0,)
+    assert result.description == "ground = 2.0 * satellite"
+    assert result.n_points == 6
+
+    with (tmp_path / "ch4" / "fake_fit.pkl").open("rb") as f:
+        loaded = cloudpickle.load(f)
+    assert loaded.fit_name == "fake_fit"
+    assert loaded.params == (2.0,)
+    assert loaded.description == "ground = 2.0 * satellite"
+    assert np.array_equal(
+        loaded.predict(*loaded.params, paired), _fake_predict(2.0, paired)
+    )
+
+
+def test_save_fit_result_does_not_wrap_an_already_tuple_result(tmp_path, monkeypatch):
+    """fit_fn results that are already tuples (e.g. (a, b, c)) shouldn't become
+    ((a, b, c),) -- predict() expects the params unpacked as *params."""
+    monkeypatch.setattr(utils_fits, "FITS_DIR", tmp_path)
+    paired = make_paired(4)
+
+    # describe_fn is only ever called, never persisted, so a local lambda is fine here
+    result = save_fit_result(
+        "ch4", "fake_multi", _fake_multi_fit, _fake_predict, lambda p: "", paired
+    )
+
+    assert result.params == (1.0, 2.0, 3.0)

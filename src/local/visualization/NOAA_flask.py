@@ -69,7 +69,6 @@ if args.trajectories:
 
 
 # Plot the trends over latitude and time
-# but how?
 if args.zonal:
     plot_zonal_trends(
         flask_files,

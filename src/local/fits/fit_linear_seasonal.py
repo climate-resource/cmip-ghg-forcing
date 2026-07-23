@@ -28,12 +28,18 @@ from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
 from local.config import load_config
-from local.processing.utils import get_eval_dir, get_plots_dir, seasonal_angle, seasonal_peak
+from local.processing.utils import (
+    get_eval_dir,
+    get_plots_dir,
+    seasonal_angle,
+    seasonal_peak,
+)
 from local.processing.utils_fits import (
     build_eval_rows,
     evaluate,
     print_metrics,
     run_all_datasets,
+    save_fit_result,
     split_paired,
 )
 
@@ -43,6 +49,8 @@ PAIRED_DIR = Path("data/paired")
 
 def fit_linear_seasonal(paired: xr.Dataset):
     """Fit ground = (a*sin(angle) + b*cos(angle) + c) * satellite, forced through zero.
+
+    TODO:  a*sin(angle +b) to a and b are more orthogonal
 
     Lets the satellite-to-ground scaling factor vary with the time of year,
     with a freely-fitted amplitude and phase.
@@ -66,6 +74,12 @@ def predict(a: float, b: float, c: float, paired: xr.Dataset):
     sat = paired["satellite"].to_numpy()
     angle = seasonal_angle(paired["time"].to_numpy())
     return (a * np.sin(angle) + b * np.cos(angle) + c) * sat
+
+
+def describe(params: tuple) -> str:
+    """Human-readable formula string for the persisted fit result."""
+    a, b, c = params
+    return f"ground = ({a:.4f}*sin + {b:.4f}*cos + {c:.4f}) * satellite"
 
 
 def plot_fit(  # noqa: PLR0913
@@ -159,3 +173,6 @@ if __name__ == "__main__":
 
     plots_dir = get_plots_dir(gas, "fit")
     run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
+
+    combined = xr.concat(paired_datasets.values(), dim="points")
+    save_fit_result(gas, FIT_NAME, fit_linear_seasonal, predict, describe, combined)

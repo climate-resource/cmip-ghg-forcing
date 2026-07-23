@@ -29,6 +29,7 @@ from local.processing.utils_fits import (
     evaluate,
     print_metrics,
     run_all_datasets,
+    save_fit_result,
     split_paired,
 )
 
@@ -61,6 +62,12 @@ def predict(a: float, b: float, c: float, paired: xr.Dataset):
     sat = paired["satellite"].to_numpy()
     lat = paired["lat"].to_numpy()
     return (a + b * lat + c * lat**2) * sat
+
+
+def describe(params: tuple) -> str:
+    """Human-readable formula string for the persisted fit result."""
+    a, b, c = params
+    return f"ground = ({a:.4g} + {b:.4g}*lat + {c:.4g}*lat^2) * satellite"
 
 
 def plot_fit(  # noqa: PLR0913
@@ -150,3 +157,6 @@ if __name__ == "__main__":
 
     plots_dir = get_plots_dir(gas, "fit")
     run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
+
+    combined = xr.concat(paired_datasets.values(), dim="points")
+    save_fit_result(gas, FIT_NAME, fit_nonlinear_lat, predict, describe, combined)

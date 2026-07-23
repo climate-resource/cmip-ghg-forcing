@@ -15,11 +15,10 @@ Able to:
 * process data by collocating ground and satellite observation, scale, and clean it before saving it to a data folder
 * visualize the processed data
 * perform fits from linear to a simple forest regressor
-* generate a latex report with all plots 
+* generate a latex report with all plots and fit performance indicators
+* scale the satellite data with each fit and save the result, with plots of the diff to the original
 
-Not able to: 
-* scale output non-manually
-* update the report with fit performance indicators
+Not able to:
 * choose collocation binning (we could compare a station with an average of closest N gridpoints of satellite)
 * perform more complex fits
 
@@ -34,6 +33,8 @@ make download CONFIG=config_ch4.yaml # and _co2.yaml for co2
 
 Since these are external API, check that download was successuful. Expecially for the ecmwf, if something goes wrong, check out documentation linked in the download.py script.
 
+Data will be downloaded to the gitignored /data folder, unzipped, and the zip files will be removed.
+
 Data should not be uploaded to git.
 
 
@@ -45,6 +46,8 @@ To produce a series of useful plots of the ground based and OBS4MIPs satellite d
 make visualize CONFIG=config_{gas}.yaml
 ```
 
+Plots should be saved in the gitignored folder /results/plots. 
+
 Plots should not be uploaded to git. 
 
 
@@ -53,7 +56,9 @@ The most important step for processing is the collocation of satellite and groun
 
 On top of this, the data is also cleaned, with every dataset having slightly different requirements. Each dataset is scaled depending on the unit so they are all comparable, in mol/mol. 
 
-The processed data is saved as an intermediate step and plotted. 
+The processed data is saved to the gitignored folder /data/paired and plotted, with plots saved in a /results/plots subfolder. 
+
+To run the processing:
 
 ```
 make collocate CONFIG=config_{gas}.yaml
@@ -61,11 +66,54 @@ make collocate CONFIG=config_{gas}.yaml
 
 ### Perform fits
 
-Many different fits are performed and explored, and evaluated in a consistent way. To perform all, run: 
+Different fits can be performed at the same time, and their performance evaluated in a consistent manner. To perform all, run: 
 
 ```
 make fit CONFIG=config_{gas}.yaml
 ```
+
+Or run a single fit file independently. 
+
+When adding a new fit, make sure to use paired data. 
+
+
+### Scale the output data
+
+For each fit configured for a gas, refit on all available paired data and apply it to
+the full OBS4MIPs satellite grid, producing a scaled data product with the fit's
+parameters recorded in its metadata. Also plots the diff between the scaled and
+original satellite data.
+
+```
+make scale CONFIG=config_{gas}.yaml
+```
+
+This step is off by default in `make endtoend`; pass `SCALE=true` to include it:
+
+```
+make endtoend CONFIG=config_{gas}.yaml SCALE=true
+```
+
+### Generate the report
+
+Useful for debugging and exploration, a LateX report can be generated with all plots and fit performance tables by running: 
+
+```
+make report CONFIG=config_{gas}.yaml
+```
+
+Any missing plots will be simply appearing as empty fileds. 
+
+### End-to-end
+
+To perform every single step, from downloading the data to creating the report and producing the final scaled output datasets, run:
+
+```
+make endtoend CONFIG=config_{gas}.yaml SCALE=true
+```
+
+SCALE is set to false by default, since one might want to only scale accorging to the best fit. 
+
 
 ## Installation
 
