@@ -122,6 +122,18 @@ def compute_fit_weight(paired: xr.Dataset):
     return paired["weight"] / paired["sigma_ground"] ** 2
 
 
+def weight_to_alpha(weight) -> np.ndarray:
+    """Scale a fit weight array to [0, 1] for use as scatter-plot opacity.
+
+    Coverage weights are already capped at 1, but unc_weight weights
+    (weight / sigma_ground**2) are unbounded, so both are divided by
+    their own max: the most-weighted point is always fully opaque, and
+    plots stay comparable across weight strategies.
+    """
+    weight = np.asarray(weight)
+    return weight / np.nanmax(weight)
+
+
 WEIGHT_STRATEGIES: dict[str, WeightStrategy] = {
     "coverage": WeightStrategy(
         suffix="",

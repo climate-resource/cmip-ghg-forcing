@@ -32,6 +32,7 @@ from local.utils.fits import (
     print_metrics,
     run_all_datasets,
     split_paired,
+    weight_to_alpha,
 )
 from local.utils.general import get_eval_dir, get_plots_dir
 
@@ -87,14 +88,15 @@ def plot_fit(  # noqa: PLR0913
     title: str,
     save_file_name: str,
     plots_dir: Path,
+    alpha: np.ndarray,
 ):
     """Scatter plot of fitted vs observed ground values, with a 1:1 reference line.
 
-    Point opacity is proportional to paired["weight"], so poorly-covered
-    points fade out.
+    Point opacity is proportional to alpha (the weight actually used to
+    fit, per the active weight strategy), so poorly-weighted points
+    fade out.
     """
     y = paired["ground"].to_numpy()
-    alpha = paired["weight"].to_numpy()
     fitted = predict(a, b, c, paired)
 
     plt.scatter(y, fitted, alpha=alpha, label=f"paired data (n={len(y)})")
@@ -153,6 +155,7 @@ def validation_fit(  # noqa: PLR0913
         f"Non-linear lat fit{strategy.label_suffix}: {name} ({gas}, test set)",
         save_file_name,
         plots_dir,
+        weight_to_alpha(test_weight),
     )
 
     return build_eval_rows(name, train, train_metrics, test, test_metrics)
