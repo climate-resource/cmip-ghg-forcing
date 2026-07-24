@@ -1,29 +1,15 @@
 """
 
-Machine learning fit
+VERY UNSATISFACTORY Machine learning fit
 
 Fit a random forest regressor predicting ground directly from the
 satellite value, latitude, and seasonality (sin/cos encoding of
 month), weighted by paired["weight"], using scikit-learn.
 
-Random forest was chosen as a simple, low-maintenance "first" ML
-model for this kind of tabular regression: it needs no feature
-scaling, handles non-linearities and interactions between satellite,
-lat, and seasonality automatically (unlike the other fit_*.py scripts,
-which each hand-pick a specific interaction), supports sample_weight
-directly, and gives free feature-importance diagnostics. Unlike the
-other fits, it does not force a multiplicative
-ground = f(lat, season) * satellite structure -- the forest is free to
-learn whatever relationship between the features and ground best fits
-the (weighted) training data.
-
 Run separately on each paired dataset, and once more on all of them
-pooled together. Follows the same train/test split and evaluation
-strategy as the other fit_*.py scripts (see
-local.utils.fits): fit on a training split, report weighted
-RMSE/R2/MAE on both train and a held-out test split, and plot
-performance on the test split only.
+pooled together. Not up to date with the other fits re: weights.
 
+Not tuned.
 """
 
 import argparse
@@ -35,16 +21,18 @@ from matplotlib import pyplot as plt
 from sklearn.ensemble import RandomForestRegressor
 
 from local.config import load_config
-from local.utils.general import get_eval_dir, get_plots_dir, seasonal_angle
 from local.utils.fits import (
     RANDOM_STATE,
     build_eval_rows,
+    check_valid_fit_name,
     evaluate,
+    final_fit,
+    get_paired_datasets,
     print_metrics,
     run_all_datasets,
-    save_fit_result,
     split_paired,
 )
+from local.utils.general import get_eval_dir, get_plots_dir, seasonal_angle
 
 FIT_NAME = "ml"
 PAIRED_DIR = Path("data/paired")
@@ -126,7 +114,7 @@ def plot_fit(  # noqa: PLR0913
     plt.close()
 
 
-def fit_and_report(  # noqa: PLR0913
+def validation_fit(
     paired: xr.Dataset, gas: str, name: str, save_file_name: str, plots_dir: Path
 ):
     """Split, fit, evaluate on train/test, and plot the test set."""
@@ -164,24 +152,14 @@ if __name__ == "__main__":
     config = load_config(args.config)
     gas = config["gas"]
 
-    if FIT_NAME not in config["fits"]:
-        print(f"{FIT_NAME} not in fits for this config, skipping")
-        raise SystemExit(0)
+    check_valid_fit_name(FIT_NAME, config)
 
-    paired_datasets = {}
-    for name in config["ground_datasets"]:
-        path = PAIRED_DIR / f"{name}_{gas}_paired.nc"
-        if path.exists():
-            paired_datasets[name] = xr.open_dataset(path)
-        else:
-            print(f"No paired data at {path}, skipping {name}")
-
-    if not paired_datasets:
-        print(f"No paired data available for {gas}, skipping {FIT_NAME} fit")
-        raise SystemExit(0)
+    paired_datasets = get_paired_datasets(FIT_NAME, PAIRED_DIR, config, gas)
 
     plots_dir = get_plots_dir(gas, "fit")
-    run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
+    run_all_datasets(
+        FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), validation_fit
+    )
 
     combined = xr.concat(paired_datasets.values(), dim="points")
-    save_fit_result(gas, FIT_NAME, fit_ml, predict, describe, combined)
+    final_fit(gas, FIT_NAME, fit_ml, predict, describe, combined)

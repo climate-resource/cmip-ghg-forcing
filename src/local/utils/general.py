@@ -270,7 +270,9 @@ def collocate_ground_satellite(  # noqa: PLR0913
     # to these three so adding sigma_ground/sigma_satellite doesn't change
     # which points survive
     paired = paired.stack(points=("time", "lat", "lon"))
-    paired = paired.dropna(dim="points", how="any", subset=["satellite", "ground", "weight"])
+    paired = paired.dropna(
+        dim="points", how="any", subset=["satellite", "ground", "weight"]
+    )
     return paired.reset_index("points")
 
 
@@ -359,7 +361,9 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
     # average observations that land in the same month and grid cell; weight
     # by the fraction of the month's days that were actually sampled
     groups = all_obs.groupby(["time", "lat", "lon"])
-    grouped = groups.agg(ground=("ground", "mean"), n_days=("day", "nunique")).reset_index()
+    grouped = groups.agg(
+        ground=("ground", "mean"), n_days=("day", "nunique")
+    ).reset_index()
     sigma_ground = groups.apply(combine_sigma).rename("sigma_ground").reset_index()
     grouped = grouped.merge(sigma_ground, on=["time", "lat", "lon"])
 
@@ -400,7 +404,9 @@ def collocate_flask_ground_satellite(file_names, sat_ds, gas):
         ),
     )
 
-    return paired.dropna(dim="points", how="any", subset=["satellite", "ground", "weight"])
+    return paired.dropna(
+        dim="points", how="any", subset=["satellite", "ground", "weight"]
+    )
 
 
 def seasonal_angle(time):

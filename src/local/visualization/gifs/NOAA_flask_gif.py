@@ -63,6 +63,7 @@ n_frames = int(np.ceil(len(time) / step))
 
 
 def update(frame):
+    """Advance the animation to show all points up to the given frame."""
     end = min((frame + 1) * step, len(time))
 
     sc.set_offsets(np.column_stack((lon[:end], lat[:end])))

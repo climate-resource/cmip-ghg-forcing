@@ -1,13 +1,13 @@
 """
 Apply each configured fit's persisted result to the full OBS4MIPs satellite grid.
 
-For every fit in config["fits"], loads the FitResult that fit's own
-fit_<name>.py run already fit (on all available paired data) and
-persisted to data/fits/<gas>/<fit_name>.pkl -- see
-local.utils.fits.save_fit_result for why that fit is done
-once, there, rather than here. This script just applies the loaded
-predict() to the full satellite dataset, saves the scaled result with
-fit metadata attached, and plots the scaled-vs-original diff.
+For every fit in expand_fit_names(config), loads the FitResult from
+
+data/fits/<gas>/<fit_name>.pkl
+
+then applies the loaded predict() to the full satellite dataset,
+saves the scaled result with fit metadata attached,
+and plots the scaled-vs-original diff.
 """
 
 import argparse
@@ -21,20 +21,19 @@ import xarray as xr
 from matplotlib import pyplot as plt
 
 from local.config import load_config
+from local.utils.fits import expand_fit_names, get_fits_dir
 from local.utils.general import (
     EVAL_DIR,
     get_clean_sat_data,
     get_plots_dir,
     get_sat_filename_stem,
 )
-from local.utils.fits import get_fits_dir
 
 SCALED_DIR = Path("data/scaled")
 
 
 def apply_fit_to_grid(predict_fn, params, sat_da: xr.DataArray) -> xr.DataArray:
-    """Apply a fit's predict() to the full satellite grid.
-    """
+    """Apply a fit's predict() to the full satellite grid."""
     full = xr.Dataset({"satellite": sat_da}).stack(points=("time", "lat", "lon"))
 
     valid_idx = np.flatnonzero(np.isfinite(full["satellite"].to_numpy()))
@@ -45,7 +44,7 @@ def apply_fit_to_grid(predict_fn, params, sat_da: xr.DataArray) -> xr.DataArray:
 
     return xr.DataArray(
         scaled_flat, dims="points", coords={"points": full["points"]}
-        ).unstack("points")
+    ).unstack("points")
 
 
 def get_test_metrics(gas: str, fit_name: str) -> dict:
@@ -66,8 +65,14 @@ def get_test_metrics(gas: str, fit_name: str) -> dict:
     }
 
 
-def plot_diff(scaled_da: xr.DataArray, sat_da: xr.DataArray, gas: str, fit_name: str, plots_dir: Path):
-    """Zonal-mean-over-time plot of scaled minus original, same style as the raw OBS4MIPs zonal plot."""
+def plot_diff(
+    scaled_da: xr.DataArray,
+    sat_da: xr.DataArray,
+    gas: str,
+    fit_name: str,
+    plots_dir: Path,
+):
+    """Zonal-mean-over-time plot of scaled minus original, matching the raw plot."""
     diff = scaled_da - sat_da
     diff.mean("lon").plot()
     plt.title(f"x{gas} scaled - original zonal mean ({fit_name})")
@@ -92,9 +97,9 @@ if __name__ == "__main__":
     scaled_dir.mkdir(parents=True, exist_ok=True)
     plots_dir = get_plots_dir(gas, "scaling")
     fits_dir = get_fits_dir(gas)
-    sat_file_stem =  get_sat_filename_stem(gas)
+    sat_file_stem = get_sat_filename_stem(gas)
 
-    for fit_name in config["fits"]:
+    for fit_name in expand_fit_names(config):
         artifact_path = fits_dir / f"{fit_name}.pkl"
         if not artifact_path.exists():
             print(

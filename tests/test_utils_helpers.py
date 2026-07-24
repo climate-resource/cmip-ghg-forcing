@@ -4,6 +4,7 @@ Tests for the smaller shared helpers in utils.py:
 filter_qc, get_scaling,
 clean_sat, set_time_at_start_of_month.
 """
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -86,4 +87,6 @@ def test_set_time_at_start_of_month_snaps_to_month_start():
     ds = xr.Dataset(coords={"time": pd.to_datetime(["2020-01-15", "2020-02-20"])})
     snapped = set_time_at_start_of_month(ds)
 
-    assert list(snapped["time"].to_numpy()) == list(pd.to_datetime(["2020-01-01", "2020-02-01"]))
+    assert list(snapped["time"].to_numpy()) == list(
+        pd.to_datetime(["2020-01-01", "2020-02-01"])
+    )

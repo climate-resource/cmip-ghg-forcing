@@ -1,21 +1,22 @@
-# Pipeline configuration for CO2.
-# Used by: make download / visualize / collocate / fit CONFIG=config_co2.yaml
-
 gas: co2
 
-# Ground-based datasets to include. Must be a subset of: AGAGE, NOAA_insitu, NOAA_flask.
-# AGAGE has no CO2 data, so it's left out here.
 ground_datasets:
   - NOAA_insitu
   - NOAA_flask
 
-# Fits to run. Must be a subset of: linear_unc_weight, linear_lat_unc_weight,
-# nonlinear_lat_unc_weight, linear_seasonal_unc_weight,
-# linear_seasonal_lat_unc_weight, ml.
 fits:
-  - linear_unc_weight
-  - linear_lat_unc_weight
-  - nonlinear_lat_unc_weight
-  - linear_seasonal_unc_weight
-  - linear_seasonal_lat_unc_weight
+  - linear
+  - linear_lat
+  - nonlinear_lat
+  - linear_seasonal
+  - linear_seasonal_lat
   - ml
+
+# coverage: Weight based on time coverage within a month.
+#           Each flask event is considered as 1 day coevarge when averaged
+#           Monthly values are weighted as 1
+# unc_weight:  Adds to coerahe the weight by inverse ground measurement uncertainty
+#              (weight / sigma_ground**2)
+weight_strategies:
+  - coverage
+  - unc_weight

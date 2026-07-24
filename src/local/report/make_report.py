@@ -18,6 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from local.config import load_config
+from local.utils.fits import WEIGHT_STRATEGIES, expand_fit_names, split_fit_name
 from local.utils.general import EVAL_DIR, PLOTS_DIR, REPORT_DIR
 
 DATASET_LABELS = {
@@ -26,27 +27,25 @@ DATASET_LABELS = {
     "NOAA_flask": "NOAA flask",
 }
 
+# Labels for base fit families. The weight strategy (see local.utils.fits)
+# contributes its own label_suffix, e.g. "Linear fit" + " (uncertainty-weighted)"
+# for fit_name "linear_unc_weight".
 FIT_LABELS = {
     "linear": "Linear fit",
     "linear_lat": "Linear fit with latitude dependence",
     "nonlinear_lat": "Non-linear fit with latitude dependence",
     "linear_seasonal": "Linear fit with seasonal dependence",
     "linear_seasonal_lat": "Linear fit with seasonal and latitude dependence",
-    "linear_unc_weight": "Linear fit (uncertainty-weighted)",
-    "linear_lat_unc_weight": (
-        "Linear fit with latitude dependence (uncertainty-weighted)"
-    ),
-    "nonlinear_lat_unc_weight": (
-        "Non-linear fit with latitude dependence (uncertainty-weighted)"
-    ),
-    "linear_seasonal_unc_weight": (
-        "Linear fit with seasonal dependence (uncertainty-weighted)"
-    ),
-    "linear_seasonal_lat_unc_weight": (
-        "Linear fit with seasonal and latitude dependence (uncertainty-weighted)"
-    ),
     "ml": "Machine learning fit (random forest)",
 }
+
+
+def fit_label(fit_name: str) -> str:
+    """Human-readable label for an expanded fit_name, e.g. "linear_unc_weight"."""
+    base_name, weight_strategy = split_fit_name(fit_name)
+    label = FIT_LABELS.get(base_name, base_name)
+    return label + WEIGHT_STRATEGIES[weight_strategy].label_suffix
+
 
 # (filename stem template, caption) pairs for the raw-data section, per dataset.
 RAW_PLOTS = {
@@ -90,7 +89,7 @@ def escape_latex(text: str) -> str:
 
 
 def latex_command(name: str, content: str) -> str:
-    """`\\name{content}`, e.g. latex_command("section", "Intro") -> \\section{Intro}."""
+    r"""`\name{content}`, e.g. latex_command("section", "Intro") -> \section{Intro}."""
     return f"\\{name}{{{content}}}"
 
 
@@ -100,12 +99,16 @@ def figure_block(plots_dir: Path, stem: str, caption: str) -> str:
     caption_tex = escape_latex(caption)
 
     if path.exists():
-        graphic = latex_command("includegraphics[width=0.8\\textwidth]", str(path.resolve()))
+        graphic = latex_command(
+            "includegraphics[width=0.8\\textwidth]", str(path.resolve())
+        )
         body = f"\\centering\n{graphic}\n"
     else:
         missing_name = escape_latex(f"{stem}.png")
         placeholder_text = "Plot not found: " + latex_command("texttt", missing_name)
-        box = latex_command("parbox[c][6cm][c]{0.8\\textwidth}", f"\\centering {placeholder_text}")
+        box = latex_command(
+            "parbox[c][6cm][c]{0.8\\textwidth}", f"\\centering {placeholder_text}"
+        )
         body = f"\\centering\n\\fbox{{{box}}}\n"
         caption_tex += " (missing)"
 
@@ -114,14 +117,17 @@ def figure_block(plots_dir: Path, stem: str, caption: str) -> str:
 
 
 def eval_table_block(eval_dir: Path, fits: list[str]) -> str:
-    """LaTeX table of eval metrics across all fits for this gas
-    """
-    frames = [pd.read_csv(eval_dir / f"{f}.csv") for f in fits if (eval_dir / f"{f}.csv").exists()]
+    """LaTeX table of eval metrics across all fits for this gas"""
+    frames = [
+        pd.read_csv(eval_dir / f"{f}.csv")
+        for f in fits
+        if (eval_dir / f"{f}.csv").exists()
+    ]
     if not frames:
         return "No evaluation metrics found.\n"
 
     df = pd.concat(frames, ignore_index=True)
-    df["fit_name"] = df["fit_name"].map(lambda f: FIT_LABELS.get(f, f))
+    df["fit_name"] = df["fit_name"].map(fit_label)
     has_chi2 = "chi2_red" in df.columns
 
     header_cols = ["Fit", "Dataset", "Split", "RMSE", "R2", "MAE", "N"]
@@ -170,9 +176,12 @@ def pairing_plots(dataset: str, gas: str):
 def fit_plots(fit_name: str, dataset_or_all: str, gas: str, label: str):
     """(stem, caption) pairs for the fit section, for one fit/dataset combination."""
     stem = f"fit_{fit_name}_{dataset_or_all}_{gas}"
-    blocks = [(stem, f"{FIT_LABELS[fit_name]}: {label}")]
-    if fit_name == "linear_unc_weight" and dataset_or_all == "all":
-        blocks.append((f"{stem}_by_lat", f"{FIT_LABELS[fit_name]}: {label}, colored by latitude"))
+    blocks = [(stem, f"{fit_label(fit_name)}: {label}")]
+    base_name, _ = split_fit_name(fit_name)
+    if base_name == "linear" and dataset_or_all == "all":
+        blocks.append(
+            (f"{stem}_by_lat", f"{fit_label(fit_name)}: {label}, colored by latitude")
+        )
     return blocks
 
 
@@ -180,14 +189,14 @@ def build_report(config: dict, config_path: Path) -> str:
     """Full LaTeX source for the report."""
     gas = config["gas"]
     datasets = config["ground_datasets"]
-    fits = config["fits"]
+    fits = expand_fit_names(config)
 
     raw_dir = PLOTS_DIR / gas / "raw"
     pairing_dir = PLOTS_DIR / gas / "pairing"
     fit_dir = PLOTS_DIR / gas / "fit"
 
     dataset_list_tex = ", ".join(DATASET_LABELS[d] for d in datasets)
-    fits_list_tex = ", ".join(FIT_LABELS[f] for f in fits)
+    fits_list_tex = ", ".join(fit_label(f) for f in fits)
 
     parts = [
         r"\documentclass[11pt]{article}",
@@ -196,8 +205,11 @@ def build_report(config: dict, config_path: Path) -> str:
         r"\usepackage{hyperref}",
         r"\usepackage{array}",
         r"\usepackage{longtable}",
-        r"\usepackage{placeins}",  # \FloatBarrier, keeps figures within their subsection
-        latex_command("title", f"Evaluation of fit performance for {escape_latex(gas)}"),
+        # \FloatBarrier, keeps figures within their subsection
+        r"\usepackage{placeins}",
+        latex_command(
+            "title", f"Evaluation of fit performance for {escape_latex(gas)}"
+        ),
         r"\author{}",
         r"\date{\today}",
         r"\begin{document}",
@@ -222,9 +234,11 @@ def build_report(config: dict, config_path: Path) -> str:
         r"\item "
         + latex_command("textbf", "Satellite data")
         + f": OBS4MIPs C3S Level 3 merged X{escape_latex(gas).upper()} product "
-        )
+    )
     parts.append(
-        r"\item " + latex_command("textbf", "Fits performed") + f": {escape_latex(fits_list_tex)}"
+        r"\item "
+        + latex_command("textbf", "Fits performed")
+        + f": {escape_latex(fits_list_tex)}"
     )
     parts.append(r"\end{itemize}")
 
@@ -257,11 +271,11 @@ def build_report(config: dict, config_path: Path) -> str:
     parts.append(eval_table_block(EVAL_DIR / gas, fits))
     parts.append(r"\FloatBarrier")
     for fit_name in fits:
-        parts.append(
-            latex_command("subsection", escape_latex(FIT_LABELS.get(fit_name, fit_name)))
-        )
+        parts.append(latex_command("subsection", escape_latex(fit_label(fit_name))))
         for dataset in datasets:
-            for stem, caption in fit_plots(fit_name, dataset, gas, DATASET_LABELS[dataset]):
+            for stem, caption in fit_plots(
+                fit_name, dataset, gas, DATASET_LABELS[dataset]
+            ):
                 parts.append(figure_block(fit_dir, stem, caption))
         for stem, caption in fit_plots(fit_name, "all", gas, "all datasets combined"):
             parts.append(figure_block(fit_dir, stem, caption))
@@ -272,7 +286,7 @@ def build_report(config: dict, config_path: Path) -> str:
     scaling_dir = PLOTS_DIR / gas / "scaling"
     for fit_name in fits:
         stem = f"OBS4MIPs_diff_{fit_name}_{gas}"
-        caption = f"{FIT_LABELS.get(fit_name, fit_name)}: scaled minus original (zonal mean)"
+        caption = f"{fit_label(fit_name)}: scaled minus original (zonal mean)"
         parts.append(figure_block(scaling_dir, stem, caption))
     parts.append(r"\FloatBarrier")
 
@@ -297,6 +311,6 @@ if __name__ == "__main__":
     tex_path = report_dir / "report.tex"
     tex_path.write_text(tex_content)
 
-    subprocess.run(["tectonic", tex_path.name], cwd=report_dir, check=True)
+    subprocess.run(["tectonic", tex_path.name], cwd=report_dir, check=True)  # noqa: S603, S607
 
     print(f"Report written to {report_dir / 'report.pdf'}")

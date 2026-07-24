@@ -19,6 +19,7 @@ from ecmwf.datastores import Client  # type: ignore
 client = Client()
 logging.basicConfig(level="INFO")
 
+
 def NOAA_ground_based_data(download_path, config):
     """Download NOAA ground-based data"""
     BASE_URL = "https://gml.noaa.gov/aftp/data/greenhouse_gases/"

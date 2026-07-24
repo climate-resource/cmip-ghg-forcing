@@ -26,11 +26,18 @@ def make_sat_ds(gas="ch4"):
     """2x2x2 satellite grid (time, lat, lon) with distinct known values."""
     data = np.array(
         [
-            [[1.80e-6, 1.81e-6], [1.82e-6, 1.83e-6]],  # Jan: [lat=-10, lat=10] x [lon=-10, lon=10]
+            [
+                [1.80e-6, 1.81e-6],
+                [1.82e-6, 1.83e-6],
+            ],  # Jan: [lat=-10, lat=10] x [lon=-10, lon=10]
             [[1.84e-6, 1.85e-6], [1.86e-6, 1.87e-6]],  # Feb
         ]
     )
-    da = xr.DataArray(data, dims=("time", "lat", "lon"), coords={"time": TIMES, "lat": LATS, "lon": LONS})
+    da = xr.DataArray(
+        data,
+        dims=("time", "lat", "lon"),
+        coords={"time": TIMES, "lat": LATS, "lon": LONS},
+    )
     return xr.Dataset({f"x{gas}": da})
 
 
@@ -47,7 +54,12 @@ def test_collocate_ground_satellite_basic(tmp_path):
     station.to_netcdf(path)
 
     paired = collocate_ground_satellite(
-        [path], sat_ds, gas="ch4", lat_attr="inlet_latitude", lon_attr="inlet_longitude", value_var="mf"
+        [path],
+        sat_ds,
+        gas="ch4",
+        lat_attr="inlet_latitude",
+        lon_attr="inlet_longitude",
+        value_var="mf",
     )
     df = paired.to_dataframe().sort_values("time").reset_index(drop=True)
 
@@ -72,7 +84,12 @@ def test_collocate_ground_satellite_noaa_time_variable(tmp_path):
     station.to_netcdf(path)
 
     paired = collocate_ground_satellite(
-        [path], sat_ds, gas="ch4", lat_attr="site_latitude", lon_attr="site_longitude", value_var="value"
+        [path],
+        sat_ds,
+        gas="ch4",
+        lat_attr="site_latitude",
+        lon_attr="site_longitude",
+        value_var="value",
     )
     df = paired.to_dataframe().sort_values("time").reset_index(drop=True)
 
@@ -82,7 +99,7 @@ def test_collocate_ground_satellite_noaa_time_variable(tmp_path):
 
 
 def test_collocate_ground_satellite_averages_colocated_stations(tmp_path):
-    """Two stations landing on the same grid cell are averaged, not summed or overwritten."""
+    """Two stations on the same grid cell are averaged, not summed or overwritten."""
     sat_ds = make_sat_ds("ch4")
 
     jan = TIMES[:1]
@@ -130,7 +147,12 @@ def test_collocate_ground_satellite_drops_invalid_values(tmp_path):
     station.to_netcdf(path)
 
     paired = collocate_ground_satellite(
-        [path], sat_ds, gas="ch4", lat_attr="inlet_latitude", lon_attr="inlet_longitude", value_var="mf"
+        [path],
+        sat_ds,
+        gas="ch4",
+        lat_attr="inlet_latitude",
+        lon_attr="inlet_longitude",
+        value_var="mf",
     )
     df = paired.to_dataframe()
 
@@ -138,8 +160,8 @@ def test_collocate_ground_satellite_drops_invalid_values(tmp_path):
     assert np.isclose(df["ground"].iloc[0], 1910.0 / 1e9)
 
 
-def make_flask_file(path, lats, lons, times, values, qcflags=None):
-    """A minimal NOAA-flask-style event file: one row per observation."""
+def make_flask_file(path, lats, lons, times, values, qcflags=None):  # noqa: PLR0913
+    """Write a minimal NOAA-flask-style event file: one row per observation."""
     n = len(values)
     ds = xr.Dataset(
         {
@@ -147,7 +169,10 @@ def make_flask_file(path, lats, lons, times, values, qcflags=None):
             "latitude": ("obs", np.asarray(lats, dtype=float)),
             "longitude": ("obs", np.asarray(lons, dtype=float)),
             "time": ("obs", pd.to_datetime(times)),
-            "qcflag": ("obs", np.asarray(qcflags if qcflags is not None else ["..."] * n)),
+            "qcflag": (
+                "obs",
+                np.asarray(qcflags if qcflags is not None else ["..."] * n),
+            ),
         }
     )
     ds.to_netcdf(path)
@@ -155,8 +180,10 @@ def make_flask_file(path, lats, lons, times, values, qcflags=None):
 
 
 def test_collocate_flask_ground_satellite_basic(tmp_path):
-    """Two observations in the same month/grid-cell are averaged and weighted
-    by the fraction of the month's days that were actually sampled."""
+    """Two observations in the same month/grid-cell are averaged and weighted.
+
+    Weighted by the fraction of the month's days that were actually sampled.
+    """
     sat_ds = make_sat_ds("ch4")
 
     path = make_flask_file(
@@ -178,7 +205,7 @@ def test_collocate_flask_ground_satellite_basic(tmp_path):
 
 
 def test_collocate_flask_ground_satellite_applies_qc_filter(tmp_path):
-    """Observations flagged as rejected (non-'.' in the first qcflag character) are excluded."""
+    """Observations flagged as rejected (non-'.' first qcflag) are excluded."""
     sat_ds = make_sat_ds("ch4")
 
     path = make_flask_file(

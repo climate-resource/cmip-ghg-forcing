@@ -4,17 +4,11 @@ Linear fit with latitude dependence
 
 Fit a scaling factor that varies linearly with latitude,
 ground = (a + b*lat) * satellite, between paired ground-based and
-satellite data, using scikit-learn. Run separately on each paired
-dataset, and once more on all of them pooled together.
-
-Follows the same train/test split and evaluation strategy as the other
-fit_*.py scripts (see local.utils.fits): fit on a training
-split, report weighted RMSE/R2/MAE on both train and a held-out test
-split, and plot performance on the test split only.
-
+satellite data
 """
 
 import argparse
+import functools
 from pathlib import Path
 
 import numpy as np
@@ -23,32 +17,42 @@ from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
 from local.config import load_config
-from local.utils.general import get_eval_dir, get_plots_dir
 from local.utils.fits import (
+    WEIGHT_STRATEGIES,
     build_eval_rows,
+    check_valid_fit_name,
     evaluate,
+    final_fit,
+    fit_name_for,
+    get_paired_datasets,
     print_metrics,
     run_all_datasets,
-    save_fit_result,
     split_paired,
 )
+from local.utils.general import get_eval_dir, get_plots_dir
 
 FIT_NAME = "linear_lat"
 PAIRED_DIR = Path("data/paired")
 
 
-def fit_linear_lat(paired: xr.Dataset):
+def design_matrix(paired: xr.Dataset) -> np.ndarray:
+    """Design matrix for ground = (a + b*lat) * satellite."""
+    sat = paired["satellite"].to_numpy()
+    lat = paired["lat"].to_numpy()
+    return np.column_stack([sat, sat * lat])
+
+
+def fit_linear_lat(paired: xr.Dataset, weight_strategy: str):
     """Fit ground = (a + b*lat) * satellite with scikit-learn, forced through zero.
 
     Lets the satellite-to-ground scaling factor vary linearly with latitude,
     rather than assuming a single global scaling factor.
     """
-    sat = paired["satellite"].to_numpy()
-    lat = paired["lat"].to_numpy()
+    strategy = WEIGHT_STRATEGIES[weight_strategy]
+    paired = strategy.filter(paired)
+    x = design_matrix(paired)
     y = paired["ground"].to_numpy()
-    weight = paired["weight"].to_numpy()
-
-    x = np.column_stack([sat, sat * lat])
+    weight = strategy.apply_weight(paired)
 
     model = LinearRegression(fit_intercept=False)
     model.fit(x, y, sample_weight=weight)
@@ -102,15 +106,34 @@ def plot_fit(  # noqa: PLR0913
     plt.close()
 
 
-def fit_and_report(
-    paired: xr.Dataset, gas: str, name: str, save_file_name: str, plots_dir: Path
+def validation_fit(  # noqa: PLR0913
+    paired: xr.Dataset,
+    gas: str,
+    name: str,
+    save_file_name: str,
+    plots_dir: Path,
+    weight_strategy: str,
 ):
     """Split, fit, evaluate on train/test, and plot the test set."""
+    strategy = WEIGHT_STRATEGIES[weight_strategy]
+    paired = strategy.filter(paired)
     train, test = split_paired(paired)
-    a, b = fit_linear_lat(train)
+    a, b = fit_linear_lat(train, weight_strategy)
 
-    train_metrics = evaluate(train["ground"], predict(a, b, train), train["weight"])
-    test_metrics = evaluate(test["ground"], predict(a, b, test), test["weight"])
+    train_weight = strategy.apply_weight(train)
+    test_weight = strategy.apply_weight(test)
+    train_pred = predict(a, b, train)
+    test_pred = predict(a, b, test)
+
+    n_params = design_matrix(train).shape[1] if strategy.report_chi2 else None
+    train_sigma = train["sigma_ground"].to_numpy() if strategy.report_chi2 else None
+    test_sigma = test["sigma_ground"].to_numpy() if strategy.report_chi2 else None
+    train_metrics = evaluate(
+        train["ground"], train_pred, train_weight, train_sigma, n_params
+    )
+    test_metrics = evaluate(
+        test["ground"], test_pred, test_weight, test_sigma, n_params
+    )
 
     print(f"{name}: sf(lat) = {a:.4f} + {b:.6f} * lat")
     print_metrics("train", train_metrics)
@@ -121,7 +144,7 @@ def fit_and_report(
         a,
         b,
         gas,
-        f"Linear lat fit: {name} ({gas}, test set)",
+        f"Linear lat fit{strategy.label_suffix}: {name} ({gas}, test set)",
         save_file_name,
         plots_dir,
     )
@@ -137,24 +160,27 @@ if __name__ == "__main__":
     config = load_config(args.config)
     gas = config["gas"]
 
-    if FIT_NAME not in config["fits"]:
-        print(f"{FIT_NAME} not in fits for this config, skipping")
-        raise SystemExit(0)
+    check_valid_fit_name(FIT_NAME, config)
 
-    paired_datasets = {}
-    for name in config["ground_datasets"]:
-        path = PAIRED_DIR / f"{name}_{gas}_paired.nc"
-        if path.exists():
-            paired_datasets[name] = xr.open_dataset(path)
-        else:
-            print(f"No paired data at {path}, skipping {name}")
-
-    if not paired_datasets:
-        print(f"No paired data available for {gas}, skipping {FIT_NAME} fit")
-        raise SystemExit(0)
+    paired_datasets = get_paired_datasets(FIT_NAME, PAIRED_DIR, config, gas)
+    combined = xr.concat(paired_datasets.values(), dim="points")
 
     plots_dir = get_plots_dir(gas, "fit")
-    run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
-
-    combined = xr.concat(paired_datasets.values(), dim="points")
-    save_fit_result(gas, FIT_NAME, fit_linear_lat, predict, describe, combined)
+    for weight_strategy in config.get("weight_strategies", list(WEIGHT_STRATEGIES)):
+        fit_name = fit_name_for(FIT_NAME, weight_strategy)
+        run_all_datasets(
+            fit_name,
+            gas,
+            paired_datasets,
+            plots_dir,
+            get_eval_dir(gas),
+            functools.partial(validation_fit, weight_strategy=weight_strategy),
+        )
+        final_fit(
+            gas,
+            fit_name,
+            functools.partial(fit_linear_lat, weight_strategy=weight_strategy),
+            predict,
+            describe,
+            combined,
+        )

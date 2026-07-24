@@ -18,15 +18,15 @@ from local.utils.fits import (
     FitResult,
     build_eval_rows,
     evaluate,
+    final_fit,
     run_all_datasets,
     save_eval_csv,
-    save_fit_result,
     split_paired,
 )
 
 
 def make_paired(n, gas="ch4"):
-    """A minimal paired-style xr.Dataset with a "points" dimension."""
+    """Build a minimal paired-style xr.Dataset with a "points" dimension."""
     return xr.Dataset(
         {
             "satellite": ("points", np.linspace(1.0, 2.0, n)),
@@ -85,10 +85,16 @@ def test_split_paired_is_deterministic_and_covers_all_points():
     assert train_a.sizes["points"] == 15
     assert test_a.sizes["points"] == 5
     # same random_state every call -> identical split
-    assert np.array_equal(train_a["satellite"].to_numpy(), train_b["satellite"].to_numpy())
-    assert np.array_equal(test_a["satellite"].to_numpy(), test_b["satellite"].to_numpy())
+    assert np.array_equal(
+        train_a["satellite"].to_numpy(), train_b["satellite"].to_numpy()
+    )
+    assert np.array_equal(
+        test_a["satellite"].to_numpy(), test_b["satellite"].to_numpy()
+    )
     # every point appears in exactly one of train/test
-    combined = np.concatenate([train_a["satellite"].to_numpy(), test_a["satellite"].to_numpy()])
+    combined = np.concatenate(
+        [train_a["satellite"].to_numpy(), test_a["satellite"].to_numpy()]
+    )
     assert sorted(combined) == sorted(paired["satellite"].to_numpy())
 
 
@@ -98,16 +104,42 @@ def test_build_eval_rows_shape_and_values():
     train_metrics = {"rmse": 1.0, "r2": 0.9, "mae": 0.5}
     test_metrics = {"rmse": 1.5, "r2": 0.8, "mae": 0.7}
 
-    train_row, test_row = build_eval_rows("AGAGE", train, train_metrics, test, test_metrics)
+    train_row, test_row = build_eval_rows(
+        "AGAGE", train, train_metrics, test, test_metrics
+    )
 
-    assert train_row == {"dataset": "AGAGE", "split": "train", "n_points": 8, **train_metrics}
-    assert test_row == {"dataset": "AGAGE", "split": "test", "n_points": 2, **test_metrics}
+    assert train_row == {
+        "dataset": "AGAGE",
+        "split": "train",
+        "n_points": 8,
+        **train_metrics,
+    }
+    assert test_row == {
+        "dataset": "AGAGE",
+        "split": "test",
+        "n_points": 2,
+        **test_metrics,
+    }
 
 
 def test_save_eval_csv_writes_expected_columns(tmp_path):
     rows = [
-        {"dataset": "AGAGE", "split": "train", "n_points": 8, "rmse": 1.0, "r2": 0.9, "mae": 0.5},
-        {"dataset": "AGAGE", "split": "test", "n_points": 2, "rmse": 1.5, "r2": 0.8, "mae": 0.7},
+        {
+            "dataset": "AGAGE",
+            "split": "train",
+            "n_points": 8,
+            "rmse": 1.0,
+            "r2": 0.9,
+            "mae": 0.5,
+        },
+        {
+            "dataset": "AGAGE",
+            "split": "test",
+            "n_points": 2,
+            "rmse": 1.5,
+            "r2": 0.8,
+            "mae": 0.7,
+        },
     ]
 
     save_eval_csv(tmp_path, "linear", "ch4", rows)
@@ -141,9 +173,15 @@ def test_run_all_datasets_runs_each_dataset_plus_combined_and_saves(tmp_path):
     paired_datasets = {"AGAGE": make_paired(4), "NOAA_flask": make_paired(6)}
     calls = []
 
-    def fake_fit_and_report(paired, gas, name, save_file_name, plots_dir, **kwargs):
+    def fake_validation_fit(paired, gas, name, save_file_name, plots_dir, **kwargs):
         calls.append((name, paired.sizes["points"], kwargs))
-        return build_eval_rows(name, paired, {"rmse": 0.0, "r2": 1.0, "mae": 0.0}, paired, {"rmse": 0.0, "r2": 1.0, "mae": 0.0})
+        return build_eval_rows(
+            name,
+            paired,
+            {"rmse": 0.0, "r2": 1.0, "mae": 0.0},
+            paired,
+            {"rmse": 0.0, "r2": 1.0, "mae": 0.0},
+        )
 
     run_all_datasets(
         "linear",
@@ -151,7 +189,7 @@ def test_run_all_datasets_runs_each_dataset_plus_combined_and_saves(tmp_path):
         paired_datasets,
         plots_dir=tmp_path,
         eval_dir=tmp_path,
-        fit_and_report=fake_fit_and_report,
+        validation_fit=fake_validation_fit,
         combined_kwargs={"plot_by_lat": True},
     )
 
@@ -165,17 +203,22 @@ def test_run_all_datasets_runs_each_dataset_plus_combined_and_saves(tmp_path):
     assert calls[2][1] == 4 + 6
 
     df = pd.read_csv(tmp_path / "linear.csv")
-    assert len(df) == 6  # 3 groups (AGAGE, NOAA_flask, combined) x 2 splits (train/test)
+    assert (
+        len(df) == 6
+    )  # 3 groups (AGAGE, NOAA_flask, combined) x 2 splits (train/test)
 
 
 def test_save_fit_result_persists_a_loadable_artifact(tmp_path, monkeypatch):
-    """save_fit_result's whole point: scale_satellite_data.py should be able to
+    """Check the artifact round-trips through a fresh process.
+
+    save_fit_result's whole point: scale_satellite_data.py should be able to
     joblib.load the file back and call predict() without importing anything
-    fit-specific -- this checks that round trip end to end."""
+    fit-specific -- this checks that round trip end to end.
+    """
     monkeypatch.setattr(utils_fits, "FITS_DIR", tmp_path)
     paired = make_paired(6)
 
-    result = save_fit_result(
+    result = final_fit(
         "ch4", "fake_fit", _fake_fit, _fake_predict, _fake_describe, paired
     )
 
@@ -195,13 +238,16 @@ def test_save_fit_result_persists_a_loadable_artifact(tmp_path, monkeypatch):
 
 
 def test_save_fit_result_does_not_wrap_an_already_tuple_result(tmp_path, monkeypatch):
-    """fit_fn results that are already tuples (e.g. (a, b, c)) shouldn't become
-    ((a, b, c),) -- predict() expects the params unpacked as *params."""
+    """Check that already-tuple fit_fn results aren't wrapped again.
+
+    fit_fn results that are already tuples (e.g. (a, b, c)) shouldn't become
+    ((a, b, c),) -- predict() expects the params unpacked as *params.
+    """
     monkeypatch.setattr(utils_fits, "FITS_DIR", tmp_path)
     paired = make_paired(4)
 
     # describe_fn is only ever called, never persisted, so a local lambda is fine here
-    result = save_fit_result(
+    result = final_fit(
         "ch4", "fake_multi", _fake_multi_fit, _fake_predict, lambda p: "", paired
     )
 

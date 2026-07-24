@@ -60,12 +60,12 @@ collocate: check-config  ## collocate/pair ground-based and satellite data. Usag
 	pixi run python3 src/local/processing/pair_selection_NOAA_flask.py --config $(CONFIG)
 
 .PHONY: fit
-fit: check-config  ## run the configured fits on paired data. Usage: make fit CONFIG=config_ch4.yaml
-	pixi run python3 src/local/fits/fit_linear_unc_weight.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_linear_lat_unc_weight.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_nonlinear_lat_unc_weight.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_linear_seasonal_unc_weight.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_linear_seasonal_lat_unc_weight.py --config $(CONFIG)
+fit: check-config  ## run the configured fits (each configured weight strategy) on paired data. Usage: make fit CONFIG=config_ch4.yaml
+	pixi run python3 src/local/fits/fit_linear.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_linear_lat.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_nonlinear_lat.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_linear_seasonal.py --config $(CONFIG)
+	pixi run python3 src/local/fits/fit_linear_seasonal_lat.py --config $(CONFIG)
 	pixi run python3 src/local/fits/fit_ml.py --config $(CONFIG)
 
 .PHONY: scale

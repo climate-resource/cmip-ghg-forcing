@@ -4,22 +4,22 @@ Linear fit with seasonal and latitude dependence
 
 Fit a scaling factor that varies linearly with both the time of year
 and latitude,
-ground = (a*sin(angle) + b*cos(angle) + c*lat + d) * satellite,
-between paired ground-based and satellite data, using scikit-learn.
+ground = (a*sin(angle) + b*cos(angle) + c*lat + d) * satellite
+
+between paired ground-based and satellite data
+
 The month is encoded as an angle = 2*pi*(month-1)/12 so that December
 and January are direct neighbors instead of jumping from 12 back to 1;
 sin and cos together let the fit find any seasonal amplitude and
-phase. Run separately on each paired dataset, and once more on all of
-them pooled together.
+phase.
 
-Follows the same train/test split and evaluation strategy as the other
-fit_*.py scripts (see local.utils.fits): fit on a training
-split, report weighted RMSE/R2/MAE on both train and a held-out test
-split, and plot performance on the test split only.
+TODO: experiment and compare with a phase approach: a*sin(angle + b)
+      This might help to keep a and b orthogonal by design
 
 """
 
 import argparse
+import functools
 from pathlib import Path
 
 import numpy as np
@@ -28,33 +28,48 @@ from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
 from local.config import load_config
-from local.utils.general import get_eval_dir, get_plots_dir, seasonal_angle, seasonal_peak
 from local.utils.fits import (
+    WEIGHT_STRATEGIES,
     build_eval_rows,
+    check_valid_fit_name,
     evaluate,
+    final_fit,
+    fit_name_for,
+    get_paired_datasets,
     print_metrics,
     run_all_datasets,
-    save_fit_result,
     split_paired,
+)
+from local.utils.general import (
+    get_eval_dir,
+    get_plots_dir,
+    seasonal_angle,
+    seasonal_peak,
 )
 
 FIT_NAME = "linear_seasonal_lat"
 PAIRED_DIR = Path("data/paired")
 
 
-def fit_linear_seasonal_lat(paired: xr.Dataset):
+def design_matrix(paired: xr.Dataset) -> np.ndarray:
+    """Design matrix for ground = (a*sin(angle)+b*cos(angle)+c*lat+d)*satellite."""
+    sat = paired["satellite"].to_numpy()
+    angle = seasonal_angle(paired["time"].to_numpy())
+    lat = paired["lat"].to_numpy()
+    return np.column_stack([sat * np.sin(angle), sat * np.cos(angle), sat * lat, sat])
+
+
+def fit_linear_seasonal_lat(paired: xr.Dataset, weight_strategy: str):
     """Fit ground = (a*sin(angle) + b*cos(angle) + c*lat + d) * satellite.
 
     Forced through zero. Lets the satellite-to-ground scaling factor vary
     with both time of year (freely-fitted amplitude and phase) and latitude.
     """
-    sat = paired["satellite"].to_numpy()
-    angle = seasonal_angle(paired["time"].to_numpy())
-    lat = paired["lat"].to_numpy()
+    strategy = WEIGHT_STRATEGIES[weight_strategy]
+    paired = strategy.filter(paired)
+    x = design_matrix(paired)
     y = paired["ground"].to_numpy()
-    weight = paired["weight"].to_numpy()
-
-    x = np.column_stack([sat * np.sin(angle), sat * np.cos(angle), sat * lat, sat])
+    weight = strategy.apply_weight(paired)
 
     model = LinearRegression(fit_intercept=False)
     model.fit(x, y, sample_weight=weight)
@@ -111,18 +126,35 @@ def plot_fit(  # noqa: PLR0913
     plt.close()
 
 
-def fit_and_report(  # noqa: PLR0913
-    paired: xr.Dataset, gas: str, name: str, save_file_name: str, plots_dir: Path
+def validation_fit(  # noqa: PLR0913
+    paired: xr.Dataset,
+    gas: str,
+    name: str,
+    save_file_name: str,
+    plots_dir: Path,
+    weight_strategy: str,
 ):
     """Split, fit, evaluate on train/test, and plot the test set."""
+    strategy = WEIGHT_STRATEGIES[weight_strategy]
+    paired = strategy.filter(paired)
     train, test = split_paired(paired)
-    a, b, c, d = fit_linear_seasonal_lat(train)
+    a, b, c, d = fit_linear_seasonal_lat(train, weight_strategy)
     amplitude, peak_month = seasonal_peak(a, b)
 
+    train_weight = strategy.apply_weight(train)
+    test_weight = strategy.apply_weight(test)
+    train_pred = predict(a, b, c, d, train)
+    test_pred = predict(a, b, c, d, test)
+
+    n_params = design_matrix(train).shape[1] if strategy.report_chi2 else None
+    train_sigma = train["sigma_ground"].to_numpy() if strategy.report_chi2 else None
+    test_sigma = test["sigma_ground"].to_numpy() if strategy.report_chi2 else None
     train_metrics = evaluate(
-        train["ground"], predict(a, b, c, d, train), train["weight"]
+        train["ground"], train_pred, train_weight, train_sigma, n_params
     )
-    test_metrics = evaluate(test["ground"], predict(a, b, c, d, test), test["weight"])
+    test_metrics = evaluate(
+        test["ground"], test_pred, test_weight, test_sigma, n_params
+    )
 
     print(
         f"{name}: sf = {a:.4g}*sin + {b:.4g}*cos + {c:.4g}*lat + {d:.4g} "
@@ -138,7 +170,7 @@ def fit_and_report(  # noqa: PLR0913
         c,
         d,
         gas,
-        f"Linear seasonal+lat fit: {name} ({gas}, test set)",
+        f"Linear seasonal+lat fit{strategy.label_suffix}: {name} ({gas}, test set)",
         save_file_name,
         plots_dir,
     )
@@ -154,26 +186,27 @@ if __name__ == "__main__":
     config = load_config(args.config)
     gas = config["gas"]
 
-    if FIT_NAME not in config["fits"]:
-        print(f"{FIT_NAME} not in fits for this config, skipping")
-        raise SystemExit(0)
+    check_valid_fit_name(FIT_NAME, config)
 
-    paired_datasets = {}
-    for name in config["ground_datasets"]:
-        path = PAIRED_DIR / f"{name}_{gas}_paired.nc"
-        if path.exists():
-            paired_datasets[name] = xr.open_dataset(path)
-        else:
-            print(f"No paired data at {path}, skipping {name}")
-
-    if not paired_datasets:
-        print(f"No paired data available for {gas}, skipping {FIT_NAME} fit")
-        raise SystemExit(0)
+    paired_datasets = get_paired_datasets(FIT_NAME, PAIRED_DIR, config, gas)
+    combined = xr.concat(paired_datasets.values(), dim="points")
 
     plots_dir = get_plots_dir(gas, "fit")
-    run_all_datasets(FIT_NAME, gas, paired_datasets, plots_dir, get_eval_dir(gas), fit_and_report)
-
-    combined = xr.concat(paired_datasets.values(), dim="points")
-    save_fit_result(
-        gas, FIT_NAME, fit_linear_seasonal_lat, predict, describe, combined
-    )
+    for weight_strategy in config.get("weight_strategies", list(WEIGHT_STRATEGIES)):
+        fit_name = fit_name_for(FIT_NAME, weight_strategy)
+        run_all_datasets(
+            fit_name,
+            gas,
+            paired_datasets,
+            plots_dir,
+            get_eval_dir(gas),
+            functools.partial(validation_fit, weight_strategy=weight_strategy),
+        )
+        final_fit(
+            gas,
+            fit_name,
+            functools.partial(fit_linear_seasonal_lat, weight_strategy=weight_strategy),
+            predict,
+            describe,
+            combined,
+        )
