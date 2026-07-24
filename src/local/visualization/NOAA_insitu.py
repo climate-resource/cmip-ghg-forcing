@@ -12,8 +12,8 @@ import argparse
 import sys
 
 from local.config import load_config
-from local.processing.utils import get_noaa_gb_files, get_plots_dir
-from local.processing.utils_plots import (
+from local.utils.general import get_noaa_gb_files, get_plots_dir
+from local.utils.plots import (
     plot_station_locations,
     plot_trends,
     plot_zonal_trends,

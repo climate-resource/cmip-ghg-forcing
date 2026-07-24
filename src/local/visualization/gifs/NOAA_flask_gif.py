@@ -11,7 +11,7 @@ import numpy as np
 import xarray as xr
 from matplotlib.animation import FuncAnimation, PillowWriter
 
-from local.processing.utils import filter_qc
+from local.utils.general import filter_qc
 
 gas = "co2"
 method = "flask"

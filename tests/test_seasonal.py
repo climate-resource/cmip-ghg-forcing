@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from local.processing.utils import seasonal_angle, seasonal_peak
+from local.utils.general import seasonal_angle, seasonal_peak
 
 
 def test_seasonal_angle_january_is_zero():

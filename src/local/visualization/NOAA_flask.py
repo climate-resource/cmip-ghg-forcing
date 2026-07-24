@@ -7,8 +7,8 @@ import argparse
 import sys
 
 from local.config import load_config
-from local.processing.utils import get_noaa_flask_files, get_plots_dir
-from local.processing.utils_plots import (
+from local.utils.general import get_noaa_flask_files, get_plots_dir
+from local.utils.plots import (
     plot_flask_trajectories,
     plot_station_locations,
     plot_trends,

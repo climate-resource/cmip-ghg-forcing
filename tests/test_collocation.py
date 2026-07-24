@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from local.processing.utils import (
+from local.utils.general import (
     collocate_flask_ground_satellite,
     collocate_ground_satellite,
 )

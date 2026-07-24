@@ -12,13 +12,13 @@ import sys
 from pathlib import Path
 
 from local.config import load_config
-from local.processing.utils import (
+from local.utils.general import (
     collocate_ground_satellite,
     get_clean_sat_data,
     get_noaa_gb_files,
     get_plots_dir,
 )
-from local.processing.utils_plots import plot_paired_map, plot_paired_scatter
+from local.utils.plots import plot_paired_map, plot_paired_scatter
 
 PAIRED_DIR = Path("data/paired")
 

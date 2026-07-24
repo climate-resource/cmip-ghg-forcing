@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from local.config import load_config
-from local.processing.utils import EVAL_DIR, PLOTS_DIR, REPORT_DIR
+from local.utils.general import EVAL_DIR, PLOTS_DIR, REPORT_DIR
 
 DATASET_LABELS = {
     "AGAGE": "AGAGE",

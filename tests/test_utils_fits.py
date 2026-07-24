@@ -13,8 +13,8 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-import local.processing.utils_fits as utils_fits
-from local.processing.utils_fits import (
+import local.utils.fits as utils_fits
+from local.utils.fits import (
     FitResult,
     build_eval_rows,
     evaluate,

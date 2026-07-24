@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 from local.config import load_config
-from local.processing.utils import SAT_DEFAULT, get_clean_sat_data, get_plots_dir
+from local.utils.general import SAT_DEFAULT, get_clean_sat_data, get_plots_dir
 
 
 def save_gif(data, title_prefix: str, plots_dir: Path, save_file: str):

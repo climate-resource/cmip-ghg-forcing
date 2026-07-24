@@ -36,13 +36,13 @@ from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
 from local.config import load_config
-from local.processing.utils import (
+from local.utils.general import (
     get_eval_dir,
     get_plots_dir,
     seasonal_angle,
     seasonal_peak,
 )
-from local.processing.utils_fits import (
+from local.utils.fits import (
     build_eval_rows,
     compute_fit_weight,
     evaluate,

@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from local.processing.utils import (
+from local.utils.general import (
     SAT_DEFAULT,
     clean_sat,
     filter_qc,

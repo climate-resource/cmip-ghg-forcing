@@ -13,7 +13,7 @@ falls. Run separately on each paired dataset, and once more on all of
 them pooled together.
 
 Follows the same train/test split and evaluation strategy as the other
-fit_*.py scripts (see local.processing.utils_fits): fit on a training
+fit_*.py scripts (see local.utils.fits): fit on a training
 split, report weighted RMSE/R2/MAE on both train and a held-out test
 split, and plot performance on the test split only.
 
@@ -28,13 +28,13 @@ from matplotlib import pyplot as plt
 from sklearn.linear_model import LinearRegression
 
 from local.config import load_config
-from local.processing.utils import (
+from local.utils.general import (
     get_eval_dir,
     get_plots_dir,
     seasonal_angle,
     seasonal_peak,
 )
-from local.processing.utils_fits import (
+from local.utils.fits import (
     build_eval_rows,
     evaluate,
     print_metrics,

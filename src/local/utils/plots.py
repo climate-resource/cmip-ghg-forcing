@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from local.processing.utils import filter_qc, get_station_code
+from local.utils.general import filter_qc, get_station_code
 
 
 def plot_trends(
