@@ -70,13 +70,19 @@ def split_paired(paired: xr.Dataset, test_size: float = 0.2):
     return paired.isel(points=train_idx), paired.isel(points=test_idx)
 
 
-def evaluate(y_true, y_pred, weight, sigma_ground=None, n_params=None):
+def evaluate(  # noqa: PLR0913
+    y_true, y_pred, weight, sigma_ground=None, sigma_satellite=None, n_params=None
+):
     """Weighted RMSE, R2 and MAE -- the shared metrics for all fits.
 
     If sigma_ground is given (along with n_params, the number of fitted
     parameters), also includes chi2_red: residuals measured against
-    sigma_ground, normalized by the degrees of freedom (see
-    reduced_chi_squared).
+    sigma_ground alone, normalized by the degrees of freedom (see
+    reduced_chi_squared). If sigma_satellite is given too, also includes
+    chi2_red_sat: the same, but against sigma_ground and sigma_satellite
+    combined in quadrature -- since the regression's predictor
+    (satellite) has retrieval uncertainty of its own, not just the
+    target (ground).
     """
     metrics = {
         "rmse": root_mean_squared_error(y_true, y_pred, sample_weight=weight),
@@ -87,6 +93,13 @@ def evaluate(y_true, y_pred, weight, sigma_ground=None, n_params=None):
         metrics["chi2_red"] = reduced_chi_squared(
             y_true - y_pred, sigma_ground, n_params
         )
+        if sigma_satellite is not None:
+            sigma_combined = np.sqrt(
+                np.asarray(sigma_ground) ** 2 + np.asarray(sigma_satellite) ** 2
+            )
+            metrics["chi2_red_sat"] = reduced_chi_squared(
+                y_true - y_pred, sigma_combined, n_params
+            )
     return metrics
 
 
@@ -98,6 +111,8 @@ def print_metrics(name: str, metrics: dict):
     )
     if "chi2_red" in metrics:
         line += f"  chi2_red={metrics['chi2_red']:.3f}"
+    if "chi2_red_sat" in metrics:
+        line += f"  chi2_red_sat={metrics['chi2_red_sat']:.3f}"
     print(line)
 
 
@@ -120,6 +135,16 @@ def compute_fit_weight(paired: xr.Dataset):
     measurement uncertainty.
     """
     return paired["weight"] / paired["sigma_ground"] ** 2
+
+
+def compute_std_weight(paired: xr.Dataset):
+    """1 / sigma_ground**2, ignoring the coverage weight entirely.
+
+    Pure inverse-variance weighting -- unlike unc_weight, a
+    partially-sampled flask month isn't downweighted relative to a
+    fully-sampled one, only measurement uncertainty matters.
+    """
+    return 1.0 / paired["sigma_ground"] ** 2
 
 
 def weight_to_alpha(weight) -> np.ndarray:
@@ -147,6 +172,13 @@ WEIGHT_STRATEGIES: dict[str, WeightStrategy] = {
         label_suffix=" (uncertainty-weighted)",
         filter=filter_valid_sigma,
         apply_weight=lambda paired: compute_fit_weight(paired).to_numpy(),
+        report_chi2=True,
+    ),
+    "std_weight": WeightStrategy(
+        suffix="_std_weight",
+        label_suffix=" (std-weighted, no coverage)",
+        filter=filter_valid_sigma,
+        apply_weight=lambda paired: compute_std_weight(paired).to_numpy(),
         report_chi2=True,
     ),
 }

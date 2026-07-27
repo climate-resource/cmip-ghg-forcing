@@ -46,12 +46,12 @@ check-config:
 download: check-config  ## download raw ground-based and satellite data. Usage: make download CONFIG=config_ch4.yaml
 	pixi run python3 src/local/download/main.py --config $(CONFIG)
 
-.PHONY: visualize
-visualize: check-config  ## plot the raw ground-based and satellite input data. Usage: make visualize CONFIG=config_ch4.yaml
-	pixi run python3 src/local/visualization/AGAGE_insitu.py --config $(CONFIG) --trends --locations --zonal
-	pixi run python3 src/local/visualization/NOAA_insitu.py --config $(CONFIG) --trends --locations --zonal
-	pixi run python3 src/local/visualization/NOAA_flask.py --config $(CONFIG) --trends --locations --trajectories --zonal
-	pixi run python3 src/local/visualization/OBS4MIPs.py --config $(CONFIG) --zonal
+.PHONY: data_exploration
+data_exploration: check-config  ## plot the raw ground-based and satellite input data. Usage: make data_exploration CONFIG=config_ch4.yaml
+	pixi run python3 src/local/data_exploration/AGAGE_insitu.py --config $(CONFIG) --trends --locations --zonal
+	pixi run python3 src/local/data_exploration/NOAA_insitu.py --config $(CONFIG) --trends --locations --zonal
+	pixi run python3 src/local/data_exploration/NOAA_flask.py --config $(CONFIG) --trends --locations --trajectories --zonal
+	pixi run python3 src/local/data_exploration/OBS4MIPs.py --config $(CONFIG) --zonal
 
 .PHONY: collocate
 collocate: check-config  ## collocate/pair ground-based and satellite data. Usage: make collocate CONFIG=config_ch4.yaml
@@ -59,14 +59,20 @@ collocate: check-config  ## collocate/pair ground-based and satellite data. Usag
 	pixi run python3 src/local/processing/pair_selection_NOAA.py --config $(CONFIG)
 	pixi run python3 src/local/processing/pair_selection_NOAA_flask.py --config $(CONFIG)
 
+INTERCEPT ?= false
+ifeq ($(INTERCEPT),true)
+INTERCEPT_FLAG := --intercept
+endif
+
 .PHONY: fit
-fit: check-config  ## run the configured fits (each configured weight strategy) on paired data. Usage: make fit CONFIG=config_ch4.yaml
-	pixi run python3 src/local/fits/fit_linear.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_linear_lat.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_nonlinear_lat.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_linear_seasonal.py --config $(CONFIG)
-	pixi run python3 src/local/fits/fit_linear_seasonal_lat.py --config $(CONFIG)
+fit: check-config  ## run the configured fits (each configured weight strategy) on paired data. Usage: make fit CONFIG=config_ch4.yaml [INTERCEPT=true]
+	pixi run python3 src/local/fits/fit_linear.py --config $(CONFIG) $(INTERCEPT_FLAG)
+	pixi run python3 src/local/fits/fit_linear_lat.py --config $(CONFIG) $(INTERCEPT_FLAG)
+	pixi run python3 src/local/fits/fit_nonlinear_lat.py --config $(CONFIG) $(INTERCEPT_FLAG)
+	pixi run python3 src/local/fits/fit_linear_seasonal.py --config $(CONFIG) $(INTERCEPT_FLAG)
+	pixi run python3 src/local/fits/fit_linear_seasonal_lat.py --config $(CONFIG) $(INTERCEPT_FLAG)
 	pixi run python3 src/local/fits/fit_ml.py --config $(CONFIG)
+	pixi run python3 src/local/fits/visualize_fits.py --config $(CONFIG)
 
 .PHONY: scale
 scale: check-config  ## scale OBS4MIPs data with each configured fit. Usage: make scale CONFIG=config_ch4.yaml
@@ -80,8 +86,8 @@ report: check-config  ## build a PDF report from existing plots. Usage: make rep
 SCALE ?= false
 
 .PHONY: endtoend
-endtoend: check-config  ## Runs all steps: visualize the raw data, collocate the data, run the fits, and generate the report. Usage: make endtoend CONFIG=config_{gas}.yaml [SCALE=true]
-	$(MAKE) visualize CONFIG=$(CONFIG)
+endtoend: check-config  ## Runs all steps: explore the raw data, collocate the data, run the fits, and generate the report. Usage: make endtoend CONFIG=config_{gas}.yaml [SCALE=true]
+	$(MAKE) data_exploration CONFIG=$(CONFIG)
 	$(MAKE) collocate CONFIG=$(CONFIG)
 	$(MAKE) fit CONFIG=$(CONFIG)
 	@if [ "$(SCALE)" = "true" ]; then $(MAKE) scale CONFIG=$(CONFIG); fi

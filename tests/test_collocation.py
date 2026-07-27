@@ -38,7 +38,12 @@ def make_sat_ds(gas="ch4"):
         dims=("time", "lat", "lon"),
         coords={"time": TIMES, "lat": LATS, "lon": LONS},
     )
-    return xr.Dataset({f"x{gas}": da})
+    stderr_da = xr.DataArray(
+        np.full_like(data, 1e-8),
+        dims=("time", "lat", "lon"),
+        coords={"time": TIMES, "lat": LATS, "lon": LONS},
+    )
+    return xr.Dataset({f"x{gas}": da, f"x{gas}_stderr": stderr_da})
 
 
 def test_collocate_ground_satellite_basic(tmp_path):
@@ -46,7 +51,10 @@ def test_collocate_ground_satellite_basic(tmp_path):
     sat_ds = make_sat_ds("ch4")
 
     station = xr.Dataset(
-        {"mf": ("time", np.array([1900.0, 1910.0]))},
+        {
+            "mf": ("time", np.array([1900.0, 1910.0])),
+            "mf_repeatability": ("time", np.array([0.5, 0.5])),
+        },
         coords={"time": TIMES},
         attrs={"inlet_latitude": 10.0, "inlet_longitude": -10.0},
     )
@@ -60,6 +68,7 @@ def test_collocate_ground_satellite_basic(tmp_path):
         lat_attr="inlet_latitude",
         lon_attr="inlet_longitude",
         value_var="mf",
+        sigma_var="mf_repeatability",
     )
     df = paired.to_dataframe().sort_values("time").reset_index(drop=True)
 
@@ -76,6 +85,7 @@ def test_collocate_ground_satellite_noaa_time_variable(tmp_path):
     station = xr.Dataset(
         {
             "value": ("obs", np.array([1900.0, 1910.0])),
+            "value_std_dev": ("obs", np.array([0.5, 0.5])),
             "time": ("obs", TIMES),
         },
         attrs={"site_latitude": 10.0, "site_longitude": -10.0},
@@ -90,6 +100,7 @@ def test_collocate_ground_satellite_noaa_time_variable(tmp_path):
         lat_attr="site_latitude",
         lon_attr="site_longitude",
         value_var="value",
+        sigma_var="value_std_dev",
     )
     df = paired.to_dataframe().sort_values("time").reset_index(drop=True)
 
@@ -104,12 +115,18 @@ def test_collocate_ground_satellite_averages_colocated_stations(tmp_path):
 
     jan = TIMES[:1]
     station_a = xr.Dataset(
-        {"mf": ("time", np.array([2000.0]))},
+        {
+            "mf": ("time", np.array([2000.0])),
+            "mf_repeatability": ("time", np.array([0.5])),
+        },
         coords={"time": jan},
         attrs={"inlet_latitude": 10.0, "inlet_longitude": -10.0},
     )
     station_b = xr.Dataset(
-        {"mf": ("time", np.array([2200.0]))},
+        {
+            "mf": ("time", np.array([2200.0])),
+            "mf_repeatability": ("time", np.array([0.5])),
+        },
         coords={"time": jan},
         attrs={"inlet_latitude": 10.0, "inlet_longitude": -10.0},
     )
@@ -125,6 +142,7 @@ def test_collocate_ground_satellite_averages_colocated_stations(tmp_path):
         lat_attr="inlet_latitude",
         lon_attr="inlet_longitude",
         value_var="mf",
+        sigma_var="mf_repeatability",
     )
     df = paired.to_dataframe()
 
@@ -139,7 +157,10 @@ def test_collocate_ground_satellite_drops_invalid_values(tmp_path):
     sat_ds = make_sat_ds("ch4")
 
     station = xr.Dataset(
-        {"mf": ("time", np.array([-999.0, 1910.0]))},
+        {
+            "mf": ("time", np.array([-999.0, 1910.0])),
+            "mf_repeatability": ("time", np.array([0.5, 0.5])),
+        },
         coords={"time": TIMES},
         attrs={"inlet_latitude": 10.0, "inlet_longitude": -10.0},
     )
@@ -153,6 +174,7 @@ def test_collocate_ground_satellite_drops_invalid_values(tmp_path):
         lat_attr="inlet_latitude",
         lon_attr="inlet_longitude",
         value_var="mf",
+        sigma_var="mf_repeatability",
     )
     df = paired.to_dataframe()
 

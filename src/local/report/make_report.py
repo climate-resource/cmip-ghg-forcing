@@ -16,10 +16,20 @@ import subprocess
 from pathlib import Path
 
 import pandas as pd
+import xarray as xr
 
 from local.config import load_config
 from local.utils.fits import WEIGHT_STRATEGIES, expand_fit_names, split_fit_name
-from local.utils.general import EVAL_DIR, PLOTS_DIR, REPORT_DIR
+from local.utils.general import (
+    EVAL_DIR,
+    PLOTS_DIR,
+    REPORT_DIR,
+    SAT_DIR,
+    get_agage_files,
+    get_noaa_flask_files,
+    get_noaa_gb_files,
+    get_sat_filename_stem,
+)
 
 DATASET_LABELS = {
     "AGAGE": "AGAGE",
@@ -45,6 +55,122 @@ def fit_label(fit_name: str) -> str:
     base_name, weight_strategy = split_fit_name(fit_name)
     label = FIT_LABELS.get(base_name, base_name)
     return label + WEIGHT_STRATEGIES[weight_strategy].label_suffix
+
+
+# For each ground dataset: (file getter, variable names to document). Variable
+# names match the args passed to collocate_ground_satellite/
+# collocate_flask_ground_satellite in the corresponding pair_selection_*.py.
+GROUND_DATASET_VARIABLES = {
+    "AGAGE": (get_agage_files, ["mf", "mf_variability"]),
+    "NOAA_insitu": (get_noaa_gb_files, ["value", "value_std_dev"]),
+    "NOAA_flask": (get_noaa_flask_files, ["value", "value_unc"]),
+}
+
+VARIABLE_ROLES = {
+    "mf": "Ground value",
+    "mf_variability": "Ground uncertainty (sigma_ground)",
+    "value": "Ground value",
+    "value_std_dev": "Ground uncertainty (sigma_ground)",
+    "value_unc": "Ground uncertainty (sigma_ground)",
+}
+
+
+def humanize_long_name(long_name: str) -> str:
+    """NOAA long_names are snake_case (e.g. "measured_mole_fraction..."); AGAGE's
+
+    are already prose. Only reformat the snake_case ones.
+    """
+    if "_" in long_name and " " not in long_name:
+        return long_name.replace("_", " ")
+    return long_name
+
+
+def variable_metadata_rows(config: dict) -> list[dict]:
+    """One row per variable read from the raw data files and used downstream.
+
+    Reads attrs (units, long_name) from the first available file per
+    dataset, since these are stable per data source. Datasets/files that
+    aren't available are silently skipped, consistent with figure_block's
+    handling of missing plots.
+    """
+    gas = config["gas"]
+    rows = []
+
+    for dataset in config["ground_datasets"]:
+        getter, var_names = GROUND_DATASET_VARIABLES[dataset]
+        files = getter(gas)
+        if not files:
+            continue
+        obs = xr.open_dataset(files[0])
+        for var in var_names:
+            if var not in obs:
+                continue
+            attrs = obs[var].attrs
+            rows.append(
+                {
+                    "dataset": DATASET_LABELS[dataset],
+                    "variable": var,
+                    "units": attrs.get("units") or "--",
+                    "description": humanize_long_name(attrs.get("long_name") or "--"),
+                    "role": VARIABLE_ROLES.get(var, "--"),
+                }
+            )
+        obs.close()
+
+    sat_path = SAT_DIR / f"{get_sat_filename_stem(gas)}.nc"
+    if sat_path.exists():
+        sat = xr.open_dataset(sat_path)
+        for var, role in [
+            (f"x{gas}", "Satellite value"),
+            (f"x{gas}_stderr", "Satellite uncertainty"),
+        ]:
+            if var not in sat:
+                continue
+            attrs = sat[var].attrs
+            rows.append(
+                {
+                    "dataset": "OBS4MIPs",
+                    "variable": var,
+                    "units": attrs.get("units") or "--",
+                    "description": humanize_long_name(attrs.get("long_name") or "--"),
+                    "role": role,
+                }
+            )
+        sat.close()
+
+    return rows
+
+
+def variable_table_block(config: dict) -> str:
+    """LaTeX table of variable name, units, and metadata for all variables
+
+    used downstream in pairing/fitting (including the uncertainty
+    variables), one row per (dataset, variable).
+    """
+    rows = variable_metadata_rows(config)
+    if not rows:
+        return "No variable metadata found.\n"
+
+    header = r"Dataset & Variable & Units & Description & Role \\ \hline"
+    rows_tex = []
+    for r in rows:
+        row = [
+            escape_latex(r["dataset"]),
+            latex_command("texttt", escape_latex(r["variable"])),
+            escape_latex(r["units"]),
+            escape_latex(r["description"]),
+            escape_latex(r["role"]),
+        ]
+        rows_tex.append(" & ".join(row) + r" \\")
+
+    col_spec = "ll l >{\\raggedright\\arraybackslash}p{5.5cm} >{\\raggedright\\arraybackslash}p{3cm}"  # noqa: E501
+    return (
+        "\\begingroup\\footnotesize\n"
+        f"\\begin{{longtable}}{{{col_spec}}}\n"
+        f"{header}\n" + "\n".join(rows_tex) + "\n"
+        "\\end{longtable}\n"
+        "\\endgroup\n"
+    )
 
 
 # (filename stem template, caption) pairs for the raw-data section, per dataset.
@@ -116,27 +242,32 @@ def figure_block(plots_dir: Path, stem: str, caption: str) -> str:
     return f"\\begin{{figure}}[h]\n{body}{caption_cmd}\n\\end{{figure}}\n"
 
 
-def eval_table_block(eval_dir: Path, fits: list[str]) -> str:
-    """LaTeX table of eval metrics across all fits for this gas"""
+def _read_eval_frames(eval_dir: Path, fits: list[str]) -> pd.DataFrame | None:
+    """Concatenated eval CSVs for the given fits, with fit_name humanized."""
     frames = [
         pd.read_csv(eval_dir / f"{f}.csv")
         for f in fits
         if (eval_dir / f"{f}.csv").exists()
     ]
     if not frames:
-        return "No evaluation metrics found.\n"
-
+        return None
     df = pd.concat(frames, ignore_index=True)
     df["fit_name"] = df["fit_name"].map(fit_label)
-    has_chi2 = "chi2_red" in df.columns
+    return df
 
-    header_cols = ["Fit", "Dataset", "Split", "RMSE", "R2", "MAE", "N"]
-    if has_chi2:
-        header_cols.append("Chi2\\_red")
-    header = " & ".join(header_cols) + r" \\ \hline"
 
-    def chi2_cell(value) -> str:
-        return "--" if pd.isna(value) else f"{value:.3e}"
+def eval_table_block(eval_dir: Path, fits: list[str]) -> str:
+    """LaTeX table of RMSE/R2/MAE across all fits for this gas.
+
+    Chi2_red/chi2_red_sat are only meaningful (and only computed) for the
+    unc_weight fits -- see chi2_table_block for those.
+    """
+    df = _read_eval_frames(eval_dir, fits)
+    if df is None:
+        return "No evaluation metrics found.\n"
+
+    header = " & ".join(["Fit", "Dataset", "Split", "RMSE", "R2", "MAE", "N"])
+    header += r" \\ \hline"
 
     rows_tex = []
     for _, r in df.iterrows():
@@ -149,12 +280,54 @@ def eval_table_block(eval_dir: Path, fits: list[str]) -> str:
             f"{r['mae']:.3e}",
             str(int(r["n_points"])),
         ]
-        if has_chi2:
-            row.append(chi2_cell(r.get("chi2_red")))
         rows_tex.append(" & ".join(row) + r" \\")
 
-    base_col_spec = ">{\\raggedright\\arraybackslash}p{3.2cm}llrrrr"
-    col_spec = base_col_spec + ("r" if has_chi2 else "")
+    col_spec = ">{\\raggedright\\arraybackslash}p{3.2cm}llrrrr"
+    return (
+        "\\begingroup\\footnotesize\n"
+        f"\\begin{{longtable}}{{{col_spec}}}\n"
+        f"{header}\n" + "\n".join(rows_tex) + "\n"
+        "\\end{longtable}\n"
+        "\\endgroup\n"
+    )
+
+
+def chi2_table_block(eval_dir: Path, fits: list[str]) -> str:
+    """LaTeX table of chi2_red and chi2_red_sat, for fits that report them.
+
+    chi2_red measures residuals against sigma_ground alone; chi2_red_sat
+    against sigma_ground and sigma_satellite combined in quadrature, since
+    the satellite predictor has retrieval uncertainty of its own.
+    """
+    df = _read_eval_frames(eval_dir, fits)
+    if df is None or "chi2_red" not in df.columns:
+        return "No chi2_red metrics found.\n"
+
+    df = df[df["chi2_red"].notna()]
+    if df.empty:
+        return "No chi2_red metrics found.\n"
+
+    header = " & ".join(
+        ["Fit", "Dataset", "Split", "N", "Chi2\\_red", "Chi2\\_red\\_sat"]
+    )
+    header += r" \\ \hline"
+
+    def chi2_cell(value) -> str:
+        return "--" if pd.isna(value) else f"{value:.3e}"
+
+    rows_tex = []
+    for _, r in df.iterrows():
+        row = [
+            escape_latex(str(r["fit_name"])),
+            escape_latex(str(r["dataset"])),
+            escape_latex(str(r["split"])),
+            str(int(r["n_points"])),
+            chi2_cell(r.get("chi2_red")),
+            chi2_cell(r.get("chi2_red_sat")),
+        ]
+        rows_tex.append(" & ".join(row) + r" \\")
+
+    col_spec = ">{\\raggedright\\arraybackslash}p{3.2cm}llrrr"
     return (
         "\\begingroup\\footnotesize\n"
         f"\\begin{{longtable}}{{{col_spec}}}\n"
@@ -185,7 +358,7 @@ def fit_plots(fit_name: str, dataset_or_all: str, gas: str, label: str):
     return blocks
 
 
-def build_report(config: dict, config_path: Path) -> str:
+def build_report(config: dict, config_path: Path) -> str:  # noqa: PLR0915
     """Full LaTeX source for the report."""
     gas = config["gas"]
     datasets = config["ground_datasets"]
@@ -242,8 +415,13 @@ def build_report(config: dict, config_path: Path) -> str:
     )
     parts.append(r"\end{itemize}")
 
-    # Input data visualization
-    parts.append(latex_command("section", "Input data visualization"))
+    # Variables used in calculations
+    parts.append(latex_command("section", "Variables used in calculations"))
+    parts.append(variable_table_block(config))
+    parts.append(r"\FloatBarrier")
+
+    # Data exploration
+    parts.append(latex_command("section", "Data exploration"))
     for dataset in datasets:
         parts.append(latex_command("subsection", escape_latex(DATASET_LABELS[dataset])))
         for stem_template, caption in RAW_PLOTS[dataset]:
@@ -268,8 +446,30 @@ def build_report(config: dict, config_path: Path) -> str:
     # Fit results
     parts.append(latex_command("section", "Fit results"))
     parts.append(latex_command("subsection", "Evaluation metrics"))
+    parts.append(figure_block(fit_dir, f"rmse_summary_{gas}", "RMSE across fits"))
+    parts.append(figure_block(fit_dir, f"r2_summary_{gas}", "R2 across fits"))
+    parts.append(figure_block(fit_dir, f"mae_summary_{gas}", "MAE across fits"))
     parts.append(eval_table_block(EVAL_DIR / gas, fits))
     parts.append(r"\FloatBarrier")
+
+    parts.append(latex_command("subsection", "Chi-squared evaluation"))
+    parts.append(
+        figure_block(
+            fit_dir,
+            f"chi2_red_summary_{gas}",
+            "Chi2_red across fits, by dataset and split",
+        )
+    )
+    parts.append(
+        figure_block(
+            fit_dir,
+            f"chi2_red_sat_summary_{gas}",
+            "Chi2_red_sat across fits, by dataset and split",
+        )
+    )
+    parts.append(chi2_table_block(EVAL_DIR / gas, fits))
+    parts.append(r"\FloatBarrier")
+
     for fit_name in fits:
         parts.append(latex_command("subsection", escape_latex(fit_label(fit_name))))
         for dataset in datasets:

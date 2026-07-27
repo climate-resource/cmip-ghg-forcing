@@ -39,34 +39,47 @@ def design_matrix(paired: xr.Dataset) -> np.ndarray:
     return paired["satellite"].to_numpy().reshape(-1, 1)
 
 
-def fit_linear(paired: xr.Dataset, weight_strategy: str):
-    """Fit ground = sf * satellite with scikit-learn, forced through the origin."""
+def fit_linear(paired: xr.Dataset, weight_strategy: str, fit_intercept: bool = False):
+    """Fit ground = sf * satellite (+ intercept) with scikit-learn.
+
+    Forced through the origin unless fit_intercept is set.
+    """
     strategy = WEIGHT_STRATEGIES[weight_strategy]
     paired = strategy.filter(paired)
     x = design_matrix(paired)
     y = paired["ground"].to_numpy()
     weight = strategy.apply_weight(paired)
 
-    model = LinearRegression(fit_intercept=False)
+    model = LinearRegression(fit_intercept=fit_intercept)
     model.fit(x, y, sample_weight=weight)
 
-    return model.coef_[0]
+    return model.coef_[0], model.intercept_
 
 
-def predict(sf: float, paired: xr.Dataset):
-    """Predicted ground values for a fitted scaling factor."""
-    return sf * paired["satellite"].to_numpy()
+def predict(sf: float, intercept: float, paired: xr.Dataset):
+    """Predicted ground values for a fitted scaling factor (+ intercept)."""
+    return sf * paired["satellite"].to_numpy() + intercept
 
 
 def describe(params: tuple) -> str:
     """Human-readable formula string for the persisted fit result."""
-    (sf,) = params
+    sf, intercept = params
+    if intercept:
+        return f"ground = {sf:.4f} * satellite + {intercept:.3e}"
     return f"ground = {sf:.4f} * satellite"
+
+
+def _fit_line_label(sf: float, intercept: float) -> str:
+    """Legend label for the fitted line, matching describe()'s formatting."""
+    if intercept:
+        return f"fit: ground = {sf:.4f} * satellite + {intercept:.3e}"
+    return f"fit: ground = {sf:.4f} * satellite"
 
 
 def plot_fit(  # noqa: PLR0913
     paired: xr.Dataset,
     sf: float,
+    intercept: float,
     gas: str,
     title: str,
     save_file_name: str,
@@ -85,7 +98,9 @@ def plot_fit(  # noqa: PLR0913
     plt.scatter(x, y, alpha=alpha, label=f"paired data (n={len(x)})")
 
     x_line = np.linspace(x.min(), x.max(), 100)
-    plt.plot(x_line, sf * x_line, "r-", label=f"fit: ground = {sf:.4f} * satellite")
+    plt.plot(
+        x_line, sf * x_line + intercept, "r-", label=_fit_line_label(sf, intercept)
+    )
 
     plt.xlabel(f"Satellite x{gas}")
     plt.ylabel(f"Ground x{gas}")
@@ -99,6 +114,7 @@ def plot_fit(  # noqa: PLR0913
 def plot_fit_by_lat(  # noqa: PLR0913
     paired: xr.Dataset,
     sf: float,
+    intercept: float,
     gas: str,
     title: str,
     save_file_name: str,
@@ -120,7 +136,9 @@ def plot_fit_by_lat(  # noqa: PLR0913
     plt.colorbar(sc, label="Latitude")
 
     x_line = np.linspace(x.min(), x.max(), 100)
-    plt.plot(x_line, sf * x_line, "r-", label=f"fit: ground = {sf:.4f} * satellite")
+    plt.plot(
+        x_line, sf * x_line + intercept, "r-", label=_fit_line_label(sf, intercept)
+    )
 
     plt.xlabel(f"Satellite x{gas}")
     plt.ylabel(f"Ground x{gas}")
@@ -139,29 +157,41 @@ def validation_fit(  # noqa: PLR0913
     plots_dir: Path,
     weight_strategy: str,
     plot_by_lat: bool = False,
+    fit_intercept: bool = False,
 ):
     """Split, fit, evaluate on train/test, and plot the test set."""
     strategy = WEIGHT_STRATEGIES[weight_strategy]
     paired = strategy.filter(paired)
     train, test = split_paired(paired)
-    sf = fit_linear(train, weight_strategy)
+    sf, intercept = fit_linear(train, weight_strategy, fit_intercept)
 
     train_weight = strategy.apply_weight(train)
     test_weight = strategy.apply_weight(test)
-    train_pred = predict(sf, train)
-    test_pred = predict(sf, test)
+    train_pred = predict(sf, intercept, train)
+    test_pred = predict(sf, intercept, test)
 
     n_params = design_matrix(train).shape[1] if strategy.report_chi2 else None
     train_sigma = train["sigma_ground"].to_numpy() if strategy.report_chi2 else None
     test_sigma = test["sigma_ground"].to_numpy() if strategy.report_chi2 else None
+    train_sigma_sat = (
+        train["sigma_satellite"].to_numpy() if strategy.report_chi2 else None
+    )
+    test_sigma_sat = (
+        test["sigma_satellite"].to_numpy() if strategy.report_chi2 else None
+    )
     train_metrics = evaluate(
-        train["ground"], train_pred, train_weight, train_sigma, n_params
+        train["ground"],
+        train_pred,
+        train_weight,
+        train_sigma,
+        train_sigma_sat,
+        n_params,
     )
     test_metrics = evaluate(
-        test["ground"], test_pred, test_weight, test_sigma, n_params
+        test["ground"], test_pred, test_weight, test_sigma, test_sigma_sat, n_params
     )
 
-    print(f"{name}: scaling factor = {sf:.4f}")
+    print(f"{name}: {_fit_line_label(sf, intercept)}")
     print_metrics("train", train_metrics)
     print_metrics("test", test_metrics)
 
@@ -169,6 +199,7 @@ def validation_fit(  # noqa: PLR0913
     plot_fit(
         test,
         sf,
+        intercept,
         gas,
         f"Linear fit{strategy.label_suffix}: {name} ({gas}, test set)",
         save_file_name,
@@ -180,6 +211,7 @@ def validation_fit(  # noqa: PLR0913
         plot_fit_by_lat(
             test,
             sf,
+            intercept,
             gas,
             f"Linear fit{strategy.label_suffix}: {name} ({gas}, test set) by latitude",
             f"{save_file_name}_by_lat",
@@ -193,6 +225,11 @@ def validation_fit(  # noqa: PLR0913
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
+    parser.add_argument(
+        "--intercept",
+        action="store_true",
+        help="Fit an additive intercept instead of forcing the line through zero.",
+    )
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -212,13 +249,21 @@ if __name__ == "__main__":
             paired_datasets,
             plots_dir,
             get_eval_dir(gas),
-            functools.partial(validation_fit, weight_strategy=weight_strategy),
+            functools.partial(
+                validation_fit,
+                weight_strategy=weight_strategy,
+                fit_intercept=args.intercept,
+            ),
             combined_kwargs={"plot_by_lat": True},
         )
         final_fit(
             gas,
             fit_name,
-            functools.partial(fit_linear, weight_strategy=weight_strategy),
+            functools.partial(
+                fit_linear,
+                weight_strategy=weight_strategy,
+                fit_intercept=args.intercept,
+            ),
             predict,
             describe,
             combined,

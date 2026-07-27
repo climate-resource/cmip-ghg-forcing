@@ -149,10 +149,8 @@ def collocate_ground_satellite(  # noqa: PLR0913
     lat_attr,
     lon_attr,
     value_var,
+    sigma_var,
     qc_filter=False,
-    std_dev_var=None,
-    count_var=None,
-    repeatability_var=None,
 ):
     """
     Collocate fixed-location ground station data onto the satellite grid.
@@ -175,16 +173,19 @@ def collocate_ground_satellite(  # noqa: PLR0913
         Names of the dataset attrs holding the station's fixed lat/lon.
     value_var : str
         Name of the ground measurement variable.
+    sigma_var : str
+        Name of the ground measurement uncertainty variable, used directly
+        as sigma_ground -- not further divided by an observation count,
+        since neither dataset's count represents independent samples
+        (AGAGE: near-continuous, highly autocorrelated readings; NOAA:
+        daily points read off an already-smoothed curve fit, per the CH4
+        in-situ README). AGAGE uses mf_variability (the observed spread of
+        readings within the month) rather than mf_repeatability, which is
+        an instrument-repeatability figure too small to reflect real
+        atmospheric variability. NOAA in-situ uses value_std_dev directly.
+        See pair_selection_AGAGE.py and pair_selection_NOAA.py.
     qc_filter : bool
         If True, drop observations rejected by NOAA's qcflag variable.
-    std_dev_var, count_var : str, optional
-        Names of the within-month standard deviation and observation-count
-        variables used to compute the monthly mean's standard error,
-        sigma_ground = std_dev / sqrt(count) (NOAA in-situ convention).
-    repeatability_var : str, optional
-        Name of an additional instrument repeatability variable, combined
-        in quadrature with the std_dev/count term (AGAGE convention):
-        sigma_ground = sqrt(repeatability**2 + (std_dev/sqrt(count))**2).
 
     Returns
     -------
@@ -231,11 +232,8 @@ def collocate_ground_satellite(  # noqa: PLR0913
             values.reindex(lat=sat_ds.lat, lon=sat_ds.lon, time=sat_ds.time)
         )
 
-        # standard error of the monthly mean, same units as "values"
-        sigma = obs[std_dev_var] / np.sqrt(obs[count_var])
-        if repeatability_var is not None:
-            sigma = np.sqrt(obs[repeatability_var] ** 2 + sigma**2)
-        sigma = sigma / get_scaling(gas)
+        # ground measurement uncertainty, same units as "values"
+        sigma = obs[sigma_var] / get_scaling(gas)
         sigma = sigma.expand_dims(lat=[nearest.lat.item()], lon=[nearest.lon.item()])
         station_sigma_grids.append(
             sigma.reindex(lat=sat_ds.lat, lon=sat_ds.lon, time=sat_ds.time)

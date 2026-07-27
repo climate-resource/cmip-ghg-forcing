@@ -48,9 +48,7 @@ if __name__ == "__main__":
         lat_attr="inlet_latitude",
         lon_attr="inlet_longitude",
         value_var="mf",
-        std_dev_var="mf_variability",
-        count_var="mf_count",
-        repeatability_var="mf_repeatability",
+        sigma_var="mf_variability",
     )
 
     PAIRED_DIR.mkdir(parents=True, exist_ok=True)
