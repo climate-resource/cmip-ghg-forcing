@@ -218,6 +218,37 @@ def expand_fit_names(config: dict) -> list[str]:
     return names
 
 
+def bootstrap_params(
+    fit_fn: Callable, paired: xr.Dataset, n_iterations: int, rng: np.random.Generator
+) -> list[tuple]:
+    """Refit n_iterations times on resampled, noise-perturbed paired data.
+
+    Each trial resamples points with replacement, then adds Gaussian
+    noise to "ground" and "satellite" drawn from sigma_ground/
+    sigma_satellite -- so the resulting spread of params captures both
+    the paired sample's finite size and each measurement's own
+    uncertainty. Requires valid sigma_ground/sigma_satellite, so paired
+    is filtered the same way filter_valid_sigma does for the
+    unc_weight/std_weight strategies first.
+    """
+    paired = filter_valid_sigma(paired)
+    valid_sat_sigma = np.isfinite(paired["sigma_satellite"])
+    paired = paired.where(valid_sat_sigma, drop=True)
+    n = paired.sizes["points"]
+
+    samples = []
+    for _ in range(n_iterations):
+        idx = rng.integers(0, n, size=n)
+        trial = paired.isel(points=idx)
+        noisy = trial.copy()
+        noisy["ground"] = trial["ground"] + rng.normal(0, trial["sigma_ground"])
+        noisy["satellite"] = trial["satellite"] + rng.normal(
+            0, trial["sigma_satellite"]
+        )
+        samples.append(_as_tuple(fit_fn(noisy)))
+    return samples
+
+
 def reduced_chi_squared(residual, sigma_ground, n_params: int) -> float:
     """Chi-squared of residuals against sigma_ground, normalized by degrees of freedom.
 
@@ -299,6 +330,7 @@ def final_fit(  # noqa: PLR0913
     predict_fn: Callable,
     describe_fn: Callable,
     combined_paired: xr.Dataset,
+    n_bootstrap: int = 0,
 ) -> FitResult:
     """Fit once on all available paired data and pickles the result.
 
@@ -311,8 +343,19 @@ def final_fit(  # noqa: PLR0913
     detects that predict_fn isn't in a normally-importable module and
     serializes its actual code instead of a by-name reference, so it
     unpickles correctly regardless of how the fit script was invoked.
+
+    If n_bootstrap > 0, also runs bootstrap_params to attach a
+    param_samples ensemble to the result, letting downstream code (e.g.
+    scale_satellite_data.py) propagate this uncertainty onto the scaled
+    output via Monte Carlo.
     """
     params = _as_tuple(fit_fn(combined_paired))
+
+    param_samples = None
+    if n_bootstrap:
+        rng = np.random.default_rng(RANDOM_STATE)
+        param_samples = bootstrap_params(fit_fn, combined_paired, n_bootstrap, rng)
+
     result = FitResult(
         fit_name=fit_name,
         gas=gas,
@@ -321,6 +364,7 @@ def final_fit(  # noqa: PLR0913
         description=describe_fn(params),
         n_points=combined_paired.sizes["points"],
         generated=datetime.now(timezone.utc).isoformat(),
+        param_samples=param_samples,
     )
     with (get_fits_dir(gas) / f"{fit_name}.pkl").open("wb") as f:
         cloudpickle.dump(result, f)

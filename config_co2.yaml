@@ -15,8 +15,14 @@ fits:
 # coverage: Weight based on time coverage within a month.
 #           Each flask event is considered as 1 day coevarge when averaged
 #           Monthly values are weighted as 1
-# unc_weight:  Adds to coerahe the weight by inverse ground measurement uncertainty
-#              (weight / sigma_ground**2)
+# std_weight:  Pure inverse-variance weighting (1 / sigma_ground**2),
+#              ignoring coverage entirely
 weight_strategies:
   - coverage
-  - unc_weight
+  - std_weight
+
+# monte_carlo_n: number of bootstrap+noise-perturbed refits used to
+#                propagate paired-data uncertainty into the scaled
+#                output's uncertainty (x{gas}_scaled_stderr). 0 = off.
+#                Only applied to std_weight fits (see fit_*.py __main__).
+monte_carlo_n: 200

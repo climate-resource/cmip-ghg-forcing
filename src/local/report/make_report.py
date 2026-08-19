@@ -490,6 +490,61 @@ def build_report(config: dict, config_path: Path) -> str:  # noqa: PLR0915
         parts.append(figure_block(scaling_dir, stem, caption))
     parts.append(r"\FloatBarrier")
 
+    # Uncertainty comparison: only the std_weight fits get a Monte Carlo
+    # propagated x{gas}_scaled_stderr, so only those have these plots.
+    mc_fits = [f for f in fits if split_fit_name(f)[1] == "std_weight"]
+    if mc_fits:
+        parts.append(latex_command("section", "Uncertainty comparison"))
+        parts.append(
+            "Comparing the satellite's native retrieval uncertainty "
+            f"({latex_command('texttt', escape_latex(f'x{gas}_stderr'))}) to the "
+            "Monte Carlo-propagated uncertainty of the scaled output "
+            f"({latex_command('texttt', escape_latex(f'x{gas}_scaled_stderr'))}), "
+            "for fits run with the std-weighted strategy."
+        )
+
+        # Fit-independent, so shown once rather than once per fit.
+        parts.append(latex_command("subsection", "Global mean trends"))
+        parts.append(
+            figure_block(
+                scaling_dir,
+                f"OBS4MIPs_uncertainty_trend_satellite_{gas}",
+                "Satellite native uncertainty: global mean over time",
+            )
+        )
+        parts.append(
+            figure_block(
+                scaling_dir,
+                f"paired_uncertainty_trend_ground_{gas}",
+                "Ground-based uncertainty (sigma_ground, all datasets "
+                "combined): global mean over time",
+            )
+        )
+        parts.append(r"\FloatBarrier")
+
+        for fit_name in mc_fits:
+            parts.append(latex_command("subsection", escape_latex(fit_label(fit_name))))
+            zonal_stem = f"OBS4MIPs_uncertainty_zonal_{fit_name}_{gas}"
+            zonal_caption = (
+                f"{fit_label(fit_name)}: scaled minus satellite uncertainty "
+                "(zonal mean)"
+            )
+            parts.append(figure_block(scaling_dir, zonal_stem, zonal_caption))
+            trend_stem = f"OBS4MIPs_uncertainty_trend_{fit_name}_{gas}"
+            trend_caption = (
+                f"{fit_label(fit_name)}: satellite vs scaled uncertainty "
+                "(global mean over time)"
+            )
+            parts.append(figure_block(scaling_dir, trend_stem, trend_caption))
+            scaled_trend_stem = f"OBS4MIPs_uncertainty_trend_scaled_{fit_name}_{gas}"
+            scaled_trend_caption = (
+                f"{fit_label(fit_name)}: scaled uncertainty, global mean over time"
+            )
+            parts.append(
+                figure_block(scaling_dir, scaled_trend_stem, scaled_trend_caption)
+            )
+        parts.append(r"\FloatBarrier")
+
     parts.append(r"\end{document}")
 
     return "\n".join(parts)

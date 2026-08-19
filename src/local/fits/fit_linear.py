@@ -267,4 +267,7 @@ if __name__ == "__main__":
             predict,
             describe,
             combined,
+            n_bootstrap=config.get("monte_carlo_n", 0)
+            if weight_strategy == "std_weight"
+            else 0,
         )

@@ -20,6 +20,7 @@ class FitResult:
     description: str
     n_points: int
     generated: str
+    param_samples: list[tuple] | None = None
 
 
 @dataclass
