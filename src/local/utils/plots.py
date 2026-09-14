@@ -311,11 +311,13 @@ def plot_paired_scatter(
 def _uncertainty_alpha(
     paired_datasets: dict[str, xr.Dataset], percentile: float = 95
 ) -> dict[str, np.ndarray]:
-    """1/sigma_ground per dataset, scaled to [0, 1] by that dataset's own
-    `percentile`-th precision (not its max, which a single near-zero-sigma
-    outlier could dominate) and clipped. Normalizing per dataset rather
-    than by a pooled max keeps every dataset's own spread visible even
-    when their typical uncertainty differs by orders of magnitude.
+    """1/sigma_ground per dataset, scaled to [0, 1] by that dataset's own precision.
+
+    Scaled by the `percentile`-th precision (not its max, which a
+    single near-zero-sigma outlier could dominate) and clipped.
+    Normalizing per dataset rather than by a pooled max keeps every
+    dataset's own spread visible even when their typical uncertainty
+    differs by orders of magnitude.
     """
     alphas = {}
     for name, ds in paired_datasets.items():
@@ -332,10 +334,11 @@ def plot_paired_scatter_by_dataset(
     save_file_name: str,
     plots_dir: Path,
 ):
-    """Paired ground vs satellite scatter pooled across ground datasets,
-    color-coded and labelled by source dataset. Point opacity is
-    proportional to measurement precision (1/sigma_ground), so uncertain
-    points fade out.
+    """Paired ground vs satellite scatter pooled across ground datasets.
+
+    Color-coded and labelled by source dataset. Point opacity is
+    proportional to measurement precision (1/sigma_ground), so
+    uncertain points fade out.
     """
     alphas = _uncertainty_alpha(paired_datasets)
     for name, paired in paired_datasets.items():
@@ -358,8 +361,9 @@ def plot_paired_scatter_by_lat(
     save_file_name: str,
     plots_dir: Path,
 ):
-    """Paired ground vs satellite scatter pooled across ground datasets,
-    colored by latitude. Point opacity is proportional to measurement
+    """Paired ground vs satellite scatter pooled across ground datasets.
+
+    Colored by latitude. Point opacity is proportional to measurement
     precision (1/sigma_ground), matching plot_paired_scatter_by_dataset.
     """
     alphas = _uncertainty_alpha(paired_datasets)
@@ -397,11 +401,11 @@ def plot_paired_timeseries(
     save_file_name: str,
     plots_dir: Path,
 ):
-    """Ground and satellite mixing ratios over time, pooled across all
-    paired ground datasets, converted to this gas's conventional
-    reporting unit (see _UNIT_CONVERSION). No transparency and circular
-    markers for both series, so individual points stay directly
-    comparable.
+    """Ground and satellite mixing ratios over time, pooled across all datasets.
+
+    Converted to this gas's conventional reporting unit (see
+    _UNIT_CONVERSION). No transparency and circular markers for both
+    series, so individual points stay directly comparable.
     """
     combined = xr.concat(list(paired_datasets.values()), dim="points")
     factor, unit = _UNIT_CONVERSION[gas]
@@ -437,15 +441,14 @@ def plot_paired_scatter_by_lat_multiplot(
     save_file_name: str,
     plots_dir: Path,
 ):
-    """One subplot per ground dataset, each colored by latitude and with
-    opacity proportional to measurement precision (1/sigma_ground), sharing
-    a color scale, opacity scale, and y-axis so datasets are directly
-    comparable.
+    """One subplot per ground dataset, colored by latitude, sharing scales.
+
+    Opacity is proportional to measurement precision (1/sigma_ground);
+    subplots share a color scale, opacity scale, and y-axis so datasets
+    are directly comparable.
     """
     alphas = _uncertainty_alpha(paired_datasets)
-    all_lat = np.concatenate(
-        [ds["lat"].to_numpy() for ds in paired_datasets.values()]
-    )
+    all_lat = np.concatenate([ds["lat"].to_numpy() for ds in paired_datasets.values()])
     # Symmetric around 0 (rather than the data's raw min/max) so the
     # diverging colormap centers its white midpoint on the equator.
     lat_abs_max = np.nanmax(np.abs(all_lat))

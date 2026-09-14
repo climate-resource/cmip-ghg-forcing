@@ -1,6 +1,4 @@
-"""
-Presentation-only plots: side-by-side diff-vs-original multiplot, plus
-single-fit versions on the same color scale.
+"""Presentation-only diff-vs-original plots: a multiplot, plus single-fit versions.
 
 Not part of the pipeline -- no Makefile target, not imported by any
 pipeline script. Run directly with:
@@ -59,9 +57,11 @@ SINGLE_FIT_PLOTS = {
 
 
 def load_zonal_diff(gas: str, fit_name: str, sat_da: xr.DataArray) -> xr.DataArray:
-    """Zonal-mean (scaled - original) for one fit, converted to this gas's
-    conventional reporting unit (see UNIT_CONVERSION). Matches plot_diff in
-    scale_satellite_data.py, aside from the unit conversion.
+    """Zonal-mean (scaled - original) for one fit, in this gas's unit.
+
+    Converted to this gas's conventional reporting unit (see
+    UNIT_CONVERSION). Matches plot_diff in scale_satellite_data.py,
+    aside from the unit conversion.
     """
     scaled_path = (
         SCALED_DIR / gas / f"{get_sat_filename_stem(gas)}_{fit_name.upper()}_FIT.nc"
@@ -73,9 +73,10 @@ def load_zonal_diff(gas: str, fit_name: str, sat_da: xr.DataArray) -> xr.DataArr
 
 
 def plot_gas_multiplot(gas: str) -> float:
-    """One multiplot for this gas: its three fits, side by side, sharing
-    one color scale/colorbar. Returns that shared vmax, so a matching
-    single-fit plot can reuse the same scale.
+    """One multiplot for this gas: its three fits, side by side.
+
+    They share one color scale/colorbar. Returns that shared vmax, so a
+    matching single-fit plot can reuse the same scale.
     """
     sat_da = get_clean_sat_data(gas)[f"x{gas}"]
     zonal_diffs = [load_zonal_diff(gas, fit_name, sat_da) for fit_name in FIT_NAMES]
@@ -114,8 +115,10 @@ def plot_gas_multiplot(gas: str) -> float:
 
 
 def plot_single_fit(gas: str, fit_name: str, vmax: float) -> None:
-    """One fit's diff plot, on a caller-supplied vmax (see plot_gas_multiplot)
-    so it stays visually comparable to that gas's multiplot.
+    """One fit's diff plot, on a caller-supplied vmax.
+
+    See plot_gas_multiplot -- this keeps it visually comparable to that
+    gas's multiplot.
     """
     sat_da = get_clean_sat_data(gas)[f"x{gas}"]
     zonal_diff = load_zonal_diff(gas, fit_name, sat_da)
@@ -137,6 +140,7 @@ def plot_single_fit(gas: str, fit_name: str, vmax: float) -> None:
 
 
 def main() -> None:
+    """Generate all presentation plots for both gases."""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     for gas in GASES:
         vmax = plot_gas_multiplot(gas)

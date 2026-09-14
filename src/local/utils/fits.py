@@ -323,7 +323,7 @@ def run_all_datasets(  # noqa: PLR0913
     save_eval_csv(eval_dir, fit_name, gas, rows)
 
 
-def final_fit(  # noqa: PLR0913, PLR0917
+def final_fit(  # noqa: PLR0913
     gas: str,
     fit_name: str,
     fit_fn: Callable,

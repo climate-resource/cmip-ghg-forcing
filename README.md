@@ -1,8 +1,8 @@
 # Welcome to GHG forcing for CMIP
 
-This project's goal is to produce an output of processed satellite observations from OBS4MIPs data for CH4 and CO2, and explore different approaches to do this. This processing has the goal of making the satellite data consistent with ground based data, so that the output of this pipeline can be used as input for generation of CH4 and CO2 concentrations as input for CMIP experiments, essentially trating it as ground data with satellite data coverage. 
+This project's goal is to produce an output of processed satellite observations from OBS4MIPs data for CH4 and CO2, and explore different approaches to do this. This processing has the goal of making the satellite data consistent with ground based data, so that the output of this pipeline can be used as input for generation of CH4 and CO2 concentrations as input for CMIP experiments, essentially trating it as ground data with satellite data coverage.
 
-To achieve this, we perform a fit between satellite and ground based data. To determine the best fit, we perform a series of fits from linear to simple random forest regressor, and evaluate them in a consistent way. We then apply the resulting scaling factor, or apply the more complex function of latitude, seasonality, and magnitude, to the satellite data to create the final output. 
+To achieve this, we perform a fit between satellite and ground based data. To determine the best fit, we perform a series of fits from linear to simple random forest regressor, and evaluate them in a consistent way. We then apply the resulting scaling factor, or apply the more complex function of latitude, seasonality, and magnitude, to the satellite data to create the final output.
 
 ## Status
 
@@ -46,17 +46,17 @@ To produce a series of useful plots of the ground based and OBS4MIPs satellite d
 make visualize CONFIG=config_{gas}.yaml
 ```
 
-Plots should be saved in the gitignored folder /results/plots. 
+Plots should be saved in the gitignored folder /results/plots.
 
-Plots should not be uploaded to git. 
+Plots should not be uploaded to git.
 
 
 ### Process data
-The most important step for processing is the collocation of satellite and ground based data, which means selecting pairs of values in both datasets that share the same time, location (nearest neighbours), and have valid values. 
+The most important step for processing is the collocation of satellite and ground based data, which means selecting pairs of values in both datasets that share the same time, location (nearest neighbours), and have valid values.
 
-On top of this, the data is also cleaned, with every dataset having slightly different requirements. Each dataset is scaled depending on the unit so they are all comparable, in mol/mol. 
+On top of this, the data is also cleaned, with every dataset having slightly different requirements. Each dataset is scaled depending on the unit so they are all comparable, in mol/mol.
 
-The processed data is saved to the gitignored folder /data/paired and plotted, with plots saved in a /results/plots subfolder. 
+The processed data is saved to the gitignored folder /data/paired and plotted, with plots saved in a /results/plots subfolder.
 
 To run the processing:
 
@@ -66,15 +66,15 @@ make collocate CONFIG=config_{gas}.yaml
 
 ### Perform fits
 
-Different fits can be performed at the same time, and their performance evaluated in a consistent manner. To perform all, run: 
+Different fits can be performed at the same time, and their performance evaluated in a consistent manner. To perform all, run:
 
 ```
 make fit CONFIG=config_{gas}.yaml
 ```
 
-Or run a single fit file independently. 
+Or run a single fit file independently.
 
-When adding a new fit, make sure to use paired data. 
+When adding a new fit, make sure to use paired data.
 
 
 ### Scale the output data
@@ -96,13 +96,13 @@ make endtoend CONFIG=config_{gas}.yaml SCALE=true
 
 ### Generate the report
 
-Useful for debugging and exploration, a LateX report can be generated with all plots and fit performance tables by running: 
+Useful for debugging and exploration, a LateX report can be generated with all plots and fit performance tables by running:
 
 ```
 make report CONFIG=config_{gas}.yaml
 ```
 
-Any missing plots will be simply appearing as empty fileds. 
+Any missing plots will be simply appearing as empty fileds.
 
 ### End-to-end
 
@@ -112,7 +112,7 @@ To perform every single step, from downloading the data to creating the report a
 make endtoend CONFIG=config_{gas}.yaml SCALE=true
 ```
 
-SCALE is set to false by default, since one might want to only scale accorging to the best fit. 
+SCALE is set to false by default, since one might want to only scale accorging to the best fit.
 
 
 ## Installation

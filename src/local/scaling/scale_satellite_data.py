@@ -167,7 +167,7 @@ def plot_diff(
     print(f"Plot saved as {plots_dir}/{save_file}")
 
 
-def plot_uncertainty_comparison(  # noqa: PLR0913, PLR0917
+def plot_uncertainty_comparison(  # noqa: PLR0913
     scaled_stderr_da: xr.DataArray,
     sat_stderr_da: xr.DataArray,
     gas: str,
@@ -176,9 +176,10 @@ def plot_uncertainty_comparison(  # noqa: PLR0913, PLR0917
     variant_suffix: str = "",
     variant_label: str = "scaled uncertainty (Monte Carlo)",
 ):
-    """Compare the satellite's native uncertainty to a scaled
-    uncertainty: zonal-mean difference (matching plot_diff's layout),
-    and both global means over time on one plot. Converted to this gas's
+    """Compare the satellite's native uncertainty to a scaled uncertainty.
+
+    Zonal-mean difference (matching plot_diff's layout), and both
+    global means over time on one plot. Converted to this gas's
     conventional reporting unit (see _UNIT_CONVERSION).
 
     variant_suffix/variant_label let this run for more than one scaled
@@ -231,9 +232,10 @@ def plot_satellite_uncertainty_trend(
 def plot_scaled_uncertainty_trend(
     scaled_stderr_da: xr.DataArray, gas: str, fit_name: str, plots_dir: Path
 ):
-    """Standalone global-mean-over-time trend of one fit's scaled
-    uncertainty. Converted to this gas's conventional reporting unit
-    (see _UNIT_CONVERSION).
+    """Standalone global-mean-over-time trend of one fit's scaled uncertainty.
+
+    Converted to this gas's conventional reporting unit (see
+    _UNIT_CONVERSION).
     """
     factor, unit = _UNIT_CONVERSION[gas]
     (scaled_stderr_da.mean(("lat", "lon")) * factor).plot()
@@ -245,7 +247,7 @@ def plot_scaled_uncertainty_trend(
     print(f"Plot saved as {plots_dir}/{save_file}")
 
 
-def plot_rchi2_uncertainty_trend(  # noqa: PLR0913, PLR0917
+def plot_rchi2_uncertainty_trend(  # noqa: PLR0913
     scaled_stderr_da: xr.DataArray,
     scaled_stderr_rchi2_da: xr.DataArray,
     gas: str,
@@ -253,11 +255,10 @@ def plot_rchi2_uncertainty_trend(  # noqa: PLR0913, PLR0917
     factor: float,
     plots_dir: Path,
 ):
-    """Global-mean-over-time trend comparing the raw Monte Carlo scaled
-    uncertainty to its chi2_red_sat-calibrated version (see
-    chi2_scale_factor), so the size of the calibration is visible.
-    Converted to this gas's conventional reporting unit (see
-    _UNIT_CONVERSION).
+    """Global-mean-over-time trend: raw Monte Carlo vs chi2-calibrated.
+
+    See chi2_scale_factor for how the calibration works. Converted to
+    this gas's conventional reporting unit (see _UNIT_CONVERSION).
     """
     unit_factor, unit = _UNIT_CONVERSION[gas]
     (scaled_stderr_da.mean(("lat", "lon")) * unit_factor).plot(
@@ -276,10 +277,12 @@ def plot_rchi2_uncertainty_trend(  # noqa: PLR0913, PLR0917
 
 
 def load_sigma_ground_by_dataset(config: dict, gas: str) -> dict[str, xr.DataArray]:
-    """sigma_ground per ground dataset, filtered the same way filter_valid_sigma
-    does for the std_weight fits -- i.e. the ground-side uncertainty that
-    actually went into their Monte Carlo ensembles. Datasets without paired
-    data available are omitted.
+    """sigma_ground per ground dataset, filtered for validity.
+
+    Filtered the same way filter_valid_sigma does for the std_weight
+    fits -- i.e. the ground-side uncertainty that actually went into
+    their Monte Carlo ensembles. Datasets without paired data available
+    are omitted.
     """
     result = {}
     for name in config["ground_datasets"]:
@@ -304,8 +307,9 @@ def _monthly_mean_sigma(sigma_ground: xr.DataArray) -> pd.Series:
 def plot_ground_uncertainty_trend(
     sigma_by_dataset: dict[str, xr.DataArray], gas: str, plots_dir: Path
 ):
-    """Standalone global-mean-over-time trend of ground measurement
-    uncertainty, pooled across all paired ground datasets (see
+    """Standalone global-mean-over-time trend of ground measurement uncertainty.
+
+    Pooled across all paired ground datasets (see
     load_sigma_ground_by_dataset). Converted to this gas's conventional
     reporting unit (see _UNIT_CONVERSION).
     """
@@ -323,10 +327,10 @@ def plot_ground_uncertainty_trend(
 def plot_ground_uncertainty_trend_by_dataset(
     sigma_by_dataset: dict[str, xr.DataArray], gas: str, plots_dir: Path
 ):
-    """Global-mean-over-time trend of ground measurement uncertainty, one
-    line per ground dataset, to compare uncertainty across data sources.
-    Converted to this gas's conventional reporting unit (see
-    _UNIT_CONVERSION).
+    """Global-mean-over-time trend of ground uncertainty, one line per dataset.
+
+    Compares uncertainty across data sources. Converted to this gas's
+    conventional reporting unit (see _UNIT_CONVERSION).
     """
     factor, unit = _UNIT_CONVERSION[gas]
     for name, sigma_ground in sigma_by_dataset.items():
@@ -346,9 +350,11 @@ def plot_ground_satellite_uncertainty_trend_by_dataset(
     gas: str,
     plots_dir: Path,
 ):
-    """Same as plot_ground_uncertainty_trend_by_dataset, plus the
-    satellite's own native uncertainty trend on the same axes, so ground
-    and satellite uncertainty can be compared directly at a glance.
+    """Add the satellite's own native uncertainty trend to the by-dataset plot.
+
+    Same as plot_ground_uncertainty_trend_by_dataset, but with the
+    satellite's uncertainty on the same axes too, so ground and
+    satellite uncertainty can be compared directly at a glance.
 
     Every series is drawn with plain plt.plot() against its raw
     time/value arrays rather than pandas' Series.plot(): pandas infers a
@@ -385,10 +391,11 @@ def plot_ground_satellite_uncertainty_trend_by_dataset(
 
 
 def load_ground_and_sigma_by_dataset(config: dict, gas: str) -> dict[str, xr.Dataset]:
-    """ground value + sigma_ground per ground dataset, filtered the same way
-    filter_valid_sigma does -- companion to load_sigma_ground_by_dataset,
-    but keeps the "ground" value itself too, for value+uncertainty-band
-    plots rather than uncertainty-only trends.
+    """Ground value + sigma_ground per ground dataset, filtered for validity.
+
+    Companion to load_sigma_ground_by_dataset, but keeps the "ground"
+    value itself too, for value+uncertainty-band plots rather than
+    uncertainty-only trends.
     """
     result = {}
     for name in config["ground_datasets"]:
@@ -402,7 +409,7 @@ def load_ground_and_sigma_by_dataset(config: dict, gas: str) -> dict[str, xr.Dat
 def _monthly_mean_value_and_sigma(
     paired: xr.Dataset, value_var: str, sigma_var: str
 ) -> pd.DataFrame:
-    """value and sigma both averaged across all points sharing the same month.
+    """Value and sigma both averaged across all points sharing the same month.
 
     Companion to _monthly_mean_sigma, keeping value and sigma paired in
     one groupby so the two stay index-aligned.
@@ -417,7 +424,7 @@ def _monthly_mean_value_and_sigma(
     return df.groupby("time")[["value", "sigma"]].mean().sort_index()
 
 
-def plot_value_with_uncertainty_bands(  # noqa: PLR0913, PLR0917
+def plot_value_with_uncertainty_bands(  # noqa: PLR0913
     series: dict[str, tuple],
     gas: str,
     title: str,
@@ -426,8 +433,7 @@ def plot_value_with_uncertainty_bands(  # noqa: PLR0913, PLR0917
     plots_dir: Path,
     colors: dict[str, str] | None = None,
 ):
-    """Time series of value with its uncertainty shown as a shaded band,
-    one line+band per named series.
+    """Time series of value with an uncertainty band, one line+band per series.
 
     series maps a label to (time, value, sigma) arrays. Plotted with
     plain plt.plot()/fill_between() rather than pandas' Series.plot(),
@@ -458,8 +464,9 @@ def plot_value_with_uncertainty_bands(  # noqa: PLR0913, PLR0917
 def _ground_value_series(
     ground_and_sigma: dict[str, xr.Dataset], factor: float
 ) -> dict[str, tuple]:
-    """Per-dataset (time, mean ground value, mean sigma_ground) series,
-    converted by factor (see _UNIT_CONVERSION), ready to hand to
+    """Per-dataset (time, mean ground value, mean sigma_ground) series.
+
+    Converted by factor (see _UNIT_CONVERSION), ready to hand to
     plot_value_with_uncertainty_bands.
     """
     series = {}
@@ -480,11 +487,11 @@ def plot_ground_satellite_value_bands(
     gas: str,
     plots_dir: Path,
 ):
-    """Ground datasets and the raw satellite record, values with
-    uncertainty bands, global mean over time. Fit-independent (the raw
-    satellite record doesn't depend on any fit), so generated once per
-    gas. Converted to this gas's conventional reporting unit (see
-    _UNIT_CONVERSION).
+    """Ground datasets and the raw satellite record, values with uncertainty bands.
+
+    Global mean over time. Fit-independent (the raw satellite record
+    doesn't depend on any fit), so generated once per gas. Converted to
+    this gas's conventional reporting unit (see _UNIT_CONVERSION).
     """
     factor, unit = _UNIT_CONVERSION[gas]
     series = _ground_value_series(ground_and_sigma, factor)
@@ -507,7 +514,7 @@ def plot_ground_satellite_value_bands(
     )
 
 
-def plot_ground_scaled_value_bands(  # noqa: PLR0913, PLR0917
+def plot_ground_scaled_value_bands(  # noqa: PLR0913
     ground_and_sigma: dict[str, xr.Dataset],
     scaled_da: xr.DataArray,
     scaled_stderr_rchi2_da: xr.DataArray,
@@ -515,12 +522,13 @@ def plot_ground_scaled_value_bands(  # noqa: PLR0913, PLR0917
     fit_name: str,
     plots_dir: Path,
 ):
-    """Ground datasets and this fit's scaled satellite output, values
-    with uncertainty bands, global mean over time. Uses the
-    chi2_red_sat-calibrated scaled uncertainty (see chi2_scale_factor)
-    as the scaled series' band, since the raw Monte Carlo uncertainty
-    alone understates it (see the chi2 calibration plots). Converted to
-    this gas's conventional reporting unit (see _UNIT_CONVERSION).
+    """Ground datasets and this fit's scaled satellite output, with bands.
+
+    Global mean over time. Uses the chi2_red_sat-calibrated scaled
+    uncertainty (see chi2_scale_factor) as the scaled series' band,
+    since the raw Monte Carlo uncertainty alone understates it (see the
+    chi2 calibration plots). Converted to this gas's conventional
+    reporting unit (see _UNIT_CONVERSION).
     """
     factor, unit = _UNIT_CONVERSION[gas]
     series = _ground_value_series(ground_and_sigma, factor)
@@ -587,9 +595,7 @@ if __name__ == "__main__":
             )
             output[f"x{gas}_scaled_stderr"] = scaled_stderr_da
 
-            rchi2_factor = chi2_scale_factor(
-                test_metrics.get("eval_test_chi2_red_sat")
-            )
+            rchi2_factor = chi2_scale_factor(test_metrics.get("eval_test_chi2_red_sat"))
             scaled_stderr_rchi2_da = scaled_stderr_da * rchi2_factor
             output[f"x{gas}_scaled_stderr_rchi2"] = scaled_stderr_rchi2_da
             output.attrs["scaled_stderr_rchi2_factor"] = rchi2_factor

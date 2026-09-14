@@ -537,8 +537,8 @@ def build_report(config: dict, config_path: Path) -> str:  # noqa: PLR0915
             "for fits run with the std-weighted strategy. Also shown: that Monte "
             "Carlo uncertainty rescaled by "
             f"{latex_command('texttt', escape_latex('sqrt(chi2_red_sat)'))} "
-            f"({latex_command('texttt', escape_latex(f'x{gas}_scaled_stderr_rchi2'))}), "
-            "which inflates it to also account for test-set residual scatter left "
+            f"({latex_command('texttt', escape_latex(f'x{gas}_scaled_stderr_rchi2'))}),"
+            " which inflates it to also account for test-set residual scatter left "
             f"unexplained by {escape_latex('sigma_ground/sigma_satellite')} alone."
         )
 

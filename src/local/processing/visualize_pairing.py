@@ -1,7 +1,6 @@
-"""
-Visualize paired ground vs satellite data pooled across all configured
-ground datasets for one gas, complementing the per-dataset pairing plots
-produced by pair_selection_*.py.
+"""Visualize paired ground vs satellite data pooled across ground datasets.
+
+Complements the per-dataset pairing plots produced by pair_selection_*.py.
 """
 
 import argparse
@@ -23,8 +22,9 @@ PAIRED_DIR = Path("data/paired")
 
 
 def load_paired_datasets(config: dict, gas: str) -> dict[str, xr.Dataset]:
-    """Paired ground vs satellite data per configured ground dataset,
-    filtered to points with valid sigma_ground -- needed for the
+    """Paired ground vs satellite data per configured ground dataset.
+
+    Filtered to points with valid sigma_ground -- needed for the
     uncertainty-based point opacity used in these plots.
     """
     result = {}

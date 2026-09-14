@@ -200,8 +200,7 @@ def plot_metrics_column(  # noqa: PLR0913
     legend_marker_size: float = 8,
     marker_size: float = 70,
 ) -> None:
-    """RMSE, R2, MAE stacked in a single column, one subplot each, sharing
-    the fit-name x-axis.
+    """RMSE, R2, MAE stacked in one column, sharing the fit-name x-axis.
 
     Fit names are only labeled on the bottom subplot, since all three
     share the same x-axis categories. Title and (bottom) x-axis tick
