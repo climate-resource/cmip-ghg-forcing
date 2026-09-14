@@ -1,27 +1,18 @@
 # Welcome to GHG forcing for CMIP
 
-This project's goal is to produce an output of processed satellite observations from OBS4MIPs data for CH4 and CO2, and explore different approaches to do this. This processing has the goal of making the satellite data consistent with ground based data, so that the output of this pipeline can be used as input for generation of CH4 and CO2 concentrations as input for CMIP experiments, essentially trating it as ground data with satellite data coverage.
+This project's goal is to produce an output of processed satellite observations from OBS4MIPs data for CH4 and CO2. This processing has the goal of making the satellite data consistent with ground based data, so that the output of this pipeline can be used as input for generation of CH4 and CO2 concentrations as input for CMIP experiments, essentially treating it as ground data with satellite data coverage.
 
 To achieve this, we perform a fit between satellite and ground based data. To determine the best fit, we perform a series of fits from linear to simple random forest regressor, and evaluate them in a consistent way. We then apply the resulting scaling factor, or apply the more complex function of latitude, seasonality, and magnitude, to the satellite data to create the final output.
 
+To helo with visualization and of results and plots, a LaTeX report can be generated with the latest version of the useful plots.
+
 ## Status
 
-Work in Progress.
+The results of this pipeline, and the outcome of using the outputs of this pipeline in the generationg of concentration files, are shown and discussed in this [presentation](https://docs.google.com/presentation/d/1en2myLYKkO6NZoBa6mtN0f0R3NgKIO6ijU490TZ73UE/edit?slide=id.g409b3952afb_0_112#slide=id.g409b3952afb_0_112).
 
-Able to:
+To replicate the results, run the make commands in the makefile in order.
 
-* download data
-* visualize the input data
-* process data by collocating ground and satellite observation, scale, and clean it before saving it to a data folder
-* visualize the processed data
-* perform fits from linear to a simple forest regressor
-* generate a latex report with all plots and fit performance indicators
-* scale the satellite data with each fit and save the result, with plots of the diff to the original
-
-Not able to:
-* choose collocation binning (we could compare a station with an average of closest N gridpoints of satellite)
-* perform more complex fits
-
+Some of the plots used in the presentation need to be run by executing the python file alone.
 
 ### Download data
 
