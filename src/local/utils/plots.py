@@ -301,11 +301,192 @@ def plot_paired_scatter(
     """Scatter plot of matched ground vs satellite values."""
     plt.scatter(paired["satellite"], paired["ground"], alpha=0.3)
     plt.xlabel(f"Satellite x{gas}")
-    plt.ylabel(f"Ground x{gas}")
+    plt.ylabel(f"Ground {gas}")
     plt.title(title)
     plt.grid(True)
-    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
     plt.close()
+
+
+def _uncertainty_alpha(
+    paired_datasets: dict[str, xr.Dataset], percentile: float = 95
+) -> dict[str, np.ndarray]:
+    """1/sigma_ground per dataset, scaled to [0, 1] by that dataset's own
+    `percentile`-th precision (not its max, which a single near-zero-sigma
+    outlier could dominate) and clipped. Normalizing per dataset rather
+    than by a pooled max keeps every dataset's own spread visible even
+    when their typical uncertainty differs by orders of magnitude.
+    """
+    alphas = {}
+    for name, ds in paired_datasets.items():
+        precision = 1.0 / ds["sigma_ground"].to_numpy()
+        scale = np.nanpercentile(precision, percentile)
+        alphas[name] = np.clip(precision / scale, 0, 1)
+    return alphas
+
+
+def plot_paired_scatter_by_dataset(
+    paired_datasets: dict[str, xr.Dataset],
+    gas: str,
+    title: str,
+    save_file_name: str,
+    plots_dir: Path,
+):
+    """Paired ground vs satellite scatter pooled across ground datasets,
+    color-coded and labelled by source dataset. Point opacity is
+    proportional to measurement precision (1/sigma_ground), so uncertain
+    points fade out.
+    """
+    alphas = _uncertainty_alpha(paired_datasets)
+    for name, paired in paired_datasets.items():
+        plt.scatter(
+            paired["satellite"], paired["ground"], alpha=alphas[name], label=name
+        )
+    plt.xlabel(f"Satellite x{gas}")
+    plt.ylabel(f"Ground {gas}")
+    plt.title(title)
+    plt.legend()
+    plt.grid(True)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
+    plt.close()
+
+
+def plot_paired_scatter_by_lat(
+    paired_datasets: dict[str, xr.Dataset],
+    gas: str,
+    title: str,
+    save_file_name: str,
+    plots_dir: Path,
+):
+    """Paired ground vs satellite scatter pooled across ground datasets,
+    colored by latitude. Point opacity is proportional to measurement
+    precision (1/sigma_ground), matching plot_paired_scatter_by_dataset.
+    """
+    alphas = _uncertainty_alpha(paired_datasets)
+    combined = xr.concat(list(paired_datasets.values()), dim="points")
+    alpha = np.concatenate([alphas[name] for name in paired_datasets])
+
+    sc = plt.scatter(
+        combined["satellite"],
+        combined["ground"],
+        c=combined["lat"],
+        cmap="coolwarm",
+        alpha=alpha,
+    )
+    plt.colorbar(sc, label="Latitude")
+    plt.xlabel(f"Satellite x{gas}")
+    plt.ylabel(f"Ground {gas}")
+    plt.title(title)
+    plt.grid(True)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
+    plt.close()
+
+
+# (conversion factor from mole fraction, unit label) -- the conventional
+# reporting unit per gas, ppb for CH4 and ppm for CO2.
+_UNIT_CONVERSION = {
+    "ch4": (1e9, "ppb"),
+    "co2": (1e6, "ppm"),
+}
+
+
+def plot_paired_timeseries(
+    paired_datasets: dict[str, xr.Dataset],
+    gas: str,
+    title: str,
+    save_file_name: str,
+    plots_dir: Path,
+):
+    """Ground and satellite mixing ratios over time, pooled across all
+    paired ground datasets, converted to this gas's conventional
+    reporting unit (see _UNIT_CONVERSION). No transparency and circular
+    markers for both series, so individual points stay directly
+    comparable.
+    """
+    combined = xr.concat(list(paired_datasets.values()), dim="points")
+    factor, unit = _UNIT_CONVERSION[gas]
+    # s=9 is a quarter of the default scatter marker size (36), to cut
+    # down on overlap between the two series.
+    plt.scatter(
+        combined["time"],
+        combined["ground"] * factor,
+        marker="o",
+        s=9,
+        label="Ground",
+    )
+    plt.scatter(
+        combined["time"],
+        combined["satellite"] * factor,
+        marker="o",
+        s=9,
+        label="Satellite",
+    )
+    plt.xlabel("Time")
+    plt.ylabel(f"x{gas} ({unit})")
+    plt.title(title)
+    plt.legend()
+    plt.grid(True)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
+    plt.close()
+
+
+def plot_paired_scatter_by_lat_multiplot(
+    paired_datasets: dict[str, xr.Dataset],
+    gas: str,
+    title: str,
+    save_file_name: str,
+    plots_dir: Path,
+):
+    """One subplot per ground dataset, each colored by latitude and with
+    opacity proportional to measurement precision (1/sigma_ground), sharing
+    a color scale, opacity scale, and y-axis so datasets are directly
+    comparable.
+    """
+    alphas = _uncertainty_alpha(paired_datasets)
+    all_lat = np.concatenate(
+        [ds["lat"].to_numpy() for ds in paired_datasets.values()]
+    )
+    # Symmetric around 0 (rather than the data's raw min/max) so the
+    # diverging colormap centers its white midpoint on the equator.
+    lat_abs_max = np.nanmax(np.abs(all_lat))
+    vmin, vmax = -lat_abs_max, lat_abs_max
+    all_ground = np.concatenate(
+        [ds["ground"].to_numpy() for ds in paired_datasets.values()]
+    )
+    ymin, ymax = np.nanmin(all_ground), np.nanmax(all_ground)
+
+    n = len(paired_datasets)
+    # sharey=True is avoided here: combined with these datasets' mismatched
+    # y-ranges it triggers a matplotlib rendering bug that silently drops
+    # the title on every subplot but the first. Setting a matching ylim on
+    # each axis by hand gives the same shared-axis look without it. (For
+    # the same reason, tick_params(labelleft=False) -- to hide the
+    # redundant y-tick labels on the non-first panels -- is avoided too;
+    # it alone reproduces the same bug.)
+    fig, axes = plt.subplots(1, n, figsize=(5 * n, 5))
+    axes = np.atleast_1d(axes)
+
+    sc = None
+    for ax, (name, paired) in zip(axes, paired_datasets.items(), strict=True):
+        sc = ax.scatter(
+            paired["satellite"],
+            paired["ground"],
+            c=paired["lat"],
+            cmap="coolwarm",
+            vmin=vmin,
+            vmax=vmax,
+            alpha=alphas[name],
+        )
+        ax.set_xlabel(f"Satellite x{gas}")
+        ax.set_title(name)
+        ax.grid(True)
+        ax.set_ylim(ymin, ymax)
+
+    axes[0].set_ylabel(f"Ground {gas}")
+    fig.colorbar(sc, ax=list(axes), label="Latitude")
+    fig.suptitle(title)
+    fig.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
+    plt.close(fig)
 
 
 def plot_paired_map(
