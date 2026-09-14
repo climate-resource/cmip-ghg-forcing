@@ -443,6 +443,40 @@ def build_report(config: dict, config_path: Path) -> str:  # noqa: PLR0915
             parts.append(figure_block(pairing_dir, stem, caption))
         parts.append(r"\FloatBarrier")
 
+    parts.append(latex_command("subsection", "Combined ground vs satellite"))
+    parts.append(
+        figure_block(
+            pairing_dir,
+            f"paired_scatter_by_dataset_{gas}",
+            "Paired ground vs satellite data, all datasets combined "
+            "(color-coded by dataset, opacity by measurement precision)",
+        )
+    )
+    parts.append(
+        figure_block(
+            pairing_dir,
+            f"paired_scatter_by_lat_{gas}",
+            "Paired ground vs satellite data, all datasets combined "
+            "(colored by latitude, opacity by measurement precision)",
+        )
+    )
+    parts.append(
+        figure_block(
+            pairing_dir,
+            f"paired_scatter_by_lat_multiplot_{gas}",
+            "Paired ground vs satellite data by latitude, one panel per "
+            "dataset (shared axes and color scale)",
+        )
+    )
+    parts.append(
+        figure_block(
+            pairing_dir,
+            f"paired_timeseries_{gas}",
+            "Ground and satellite mixing ratios over time, all datasets combined",
+        )
+    )
+    parts.append(r"\FloatBarrier")
+
     # Fit results
     parts.append(latex_command("section", "Fit results"))
     parts.append(latex_command("subsection", "Evaluation metrics"))
@@ -500,7 +534,12 @@ def build_report(config: dict, config_path: Path) -> str:  # noqa: PLR0915
             f"({latex_command('texttt', escape_latex(f'x{gas}_stderr'))}) to the "
             "Monte Carlo-propagated uncertainty of the scaled output "
             f"({latex_command('texttt', escape_latex(f'x{gas}_scaled_stderr'))}), "
-            "for fits run with the std-weighted strategy."
+            "for fits run with the std-weighted strategy. Also shown: that Monte "
+            "Carlo uncertainty rescaled by "
+            f"{latex_command('texttt', escape_latex('sqrt(chi2_red_sat)'))} "
+            f"({latex_command('texttt', escape_latex(f'x{gas}_scaled_stderr_rchi2'))}), "
+            "which inflates it to also account for test-set residual scatter left "
+            f"unexplained by {escape_latex('sigma_ground/sigma_satellite')} alone."
         )
 
         # Fit-independent, so shown once rather than once per fit.
@@ -518,6 +557,22 @@ def build_report(config: dict, config_path: Path) -> str:  # noqa: PLR0915
                 f"paired_uncertainty_trend_ground_{gas}",
                 "Ground-based uncertainty (sigma_ground, all datasets "
                 "combined): global mean over time",
+            )
+        )
+        parts.append(
+            figure_block(
+                scaling_dir,
+                f"paired_uncertainty_trend_ground_by_dataset_{gas}",
+                "Ground-based uncertainty (sigma_ground) by dataset: "
+                "global mean over time",
+            )
+        )
+        parts.append(
+            figure_block(
+                scaling_dir,
+                f"paired_value_uncertainty_bands_ground_satellite_{gas}",
+                "Ground and satellite values with uncertainty bands, by "
+                "dataset, global mean over time",
             )
         )
         parts.append(r"\FloatBarrier")
@@ -542,6 +597,44 @@ def build_report(config: dict, config_path: Path) -> str:  # noqa: PLR0915
             )
             parts.append(
                 figure_block(scaling_dir, scaled_trend_stem, scaled_trend_caption)
+            )
+            rchi2_trend_stem = f"OBS4MIPs_uncertainty_trend_rchi2_{fit_name}_{gas}"
+            rchi2_trend_caption = (
+                f"{fit_label(fit_name)}: raw vs chi2_red_sat-calibrated scaled "
+                "uncertainty, global mean over time"
+            )
+            parts.append(
+                figure_block(scaling_dir, rchi2_trend_stem, rchi2_trend_caption)
+            )
+            sat_rchi2_zonal_stem = (
+                f"OBS4MIPs_uncertainty_zonal_sat_rchi2_{fit_name}_{gas}"
+            )
+            sat_rchi2_zonal_caption = (
+                f"{fit_label(fit_name)}: chi2_red_sat-calibrated scaled minus "
+                "satellite uncertainty (zonal mean)"
+            )
+            parts.append(
+                figure_block(scaling_dir, sat_rchi2_zonal_stem, sat_rchi2_zonal_caption)
+            )
+            sat_rchi2_trend_stem = (
+                f"OBS4MIPs_uncertainty_trend_sat_rchi2_{fit_name}_{gas}"
+            )
+            sat_rchi2_trend_caption = (
+                f"{fit_label(fit_name)}: satellite vs chi2_red_sat-calibrated "
+                "scaled uncertainty (global mean over time)"
+            )
+            parts.append(
+                figure_block(scaling_dir, sat_rchi2_trend_stem, sat_rchi2_trend_caption)
+            )
+            value_bands_stem = (
+                f"paired_value_uncertainty_bands_ground_scaled_{fit_name}_{gas}"
+            )
+            value_bands_caption = (
+                f"{fit_label(fit_name)}: ground and scaled satellite values with "
+                "uncertainty bands (chi2_red_sat-calibrated), global mean over time"
+            )
+            parts.append(
+                figure_block(scaling_dir, value_bands_stem, value_bands_caption)
             )
         parts.append(r"\FloatBarrier")
 

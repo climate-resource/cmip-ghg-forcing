@@ -121,8 +121,8 @@ def plot_fit(  # noqa: PLR0913
     lims = [min(y.min(), fitted.min()), max(y.max(), fitted.max())]
     plt.plot(lims, lims, "k--", label="1:1")
 
-    plt.xlabel(f"Observed ground x{gas}")
-    plt.ylabel(f"Fitted ground x{gas}")
+    plt.xlabel(f"Observed ground {gas}")
+    plt.ylabel(f"Fitted ground {gas}")
     plt.title(f"{title}\nfit: {_fit_formula(a, b, c, intercept)}")
     plt.legend()
     plt.grid(True)

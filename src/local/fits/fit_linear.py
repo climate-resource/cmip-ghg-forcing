@@ -103,11 +103,11 @@ def plot_fit(  # noqa: PLR0913
     )
 
     plt.xlabel(f"Satellite x{gas}")
-    plt.ylabel(f"Ground x{gas}")
+    plt.ylabel(f"Ground {gas}")
     plt.title(title)
     plt.legend()
     plt.grid(True)
-    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
     plt.close()
 
 
@@ -132,7 +132,19 @@ def plot_fit_by_lat(  # noqa: PLR0913
     y = paired["ground"].to_numpy()
     lat = paired["lat"].to_numpy()
 
-    sc = plt.scatter(x, y, c=lat, cmap="coolwarm", alpha=alpha, label=f"n={len(x)}")
+    # Symmetric around 0 (rather than the data's raw min/max) so the
+    # diverging colormap centers its white midpoint on the equator.
+    lat_abs_max = np.nanmax(np.abs(lat))
+    sc = plt.scatter(
+        x,
+        y,
+        c=lat,
+        cmap="coolwarm",
+        vmin=-lat_abs_max,
+        vmax=lat_abs_max,
+        alpha=alpha,
+        label=f"n={len(x)}",
+    )
     plt.colorbar(sc, label="Latitude")
 
     x_line = np.linspace(x.min(), x.max(), 100)
@@ -141,11 +153,11 @@ def plot_fit_by_lat(  # noqa: PLR0913
     )
 
     plt.xlabel(f"Satellite x{gas}")
-    plt.ylabel(f"Ground x{gas}")
+    plt.ylabel(f"Ground {gas}")
     plt.title(title)
     plt.legend()
     plt.grid(True)
-    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300)
+    plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300, bbox_inches="tight")
     plt.close()
 
 

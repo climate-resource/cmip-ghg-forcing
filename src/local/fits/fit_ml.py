@@ -90,11 +90,13 @@ def plot_fit(  # noqa: PLR0913
     title: str,
     save_file_name: str,
     plots_dir: Path,
+    importances_text: str | None = None,
 ):
     """Scatter plot of fitted vs observed ground values, with a 1:1 reference line.
 
     Point opacity is proportional to paired["weight"], so poorly-covered
-    points fade out.
+    points fade out. If importances_text is given, it's shown in a boxed
+    annotation in the bottom-right corner.
     """
     y = paired["ground"].to_numpy()
     alpha = paired["weight"].to_numpy()
@@ -105,11 +107,24 @@ def plot_fit(  # noqa: PLR0913
     lims = [min(y.min(), fitted.min()), max(y.max(), fitted.max())]
     plt.plot(lims, lims, "k--", label="1:1")
 
-    plt.xlabel(f"Observed ground x{gas}")
-    plt.ylabel(f"Fitted ground x{gas}")
+    plt.xlabel(f"Observed ground {gas}")
+    plt.ylabel(f"Fitted ground {gas}")
     plt.title(title)
     plt.legend()
     plt.grid(True)
+
+    if importances_text is not None:
+        plt.gca().text(
+            0.98,
+            0.02,
+            importances_text,
+            transform=plt.gca().transAxes,
+            fontsize=9,
+            verticalalignment="bottom",
+            horizontalalignment="right",
+            bbox={"boxstyle": "round", "facecolor": "white", "alpha": 0.85},
+        )
+
     plt.savefig(plots_dir / f"{save_file_name}.png", dpi=300)
     plt.close()
 
@@ -123,14 +138,19 @@ def validation_fit(
 
     train_metrics = evaluate(train["ground"], predict(model, train), train["weight"])
     test_metrics = evaluate(test["ground"], predict(model, test), test["weight"])
-    importances = ", ".join(
-        f"{n}={i:.3f}" for n, i in zip(FEATURE_NAMES, model.feature_importances_)
-    )
+    importance_pairs = list(zip(FEATURE_NAMES, model.feature_importances_, strict=True))
+    importances = ", ".join(f"{n}={i:.3f}" for n, i in importance_pairs)
 
     print(f"{name}: Random Forest fit")
     print(f"  feature importances: {importances}")
     print_metrics("train", train_metrics)
     print_metrics("test", test_metrics)
+
+    importances_text = None
+    if name == "all datasets combined":
+        importances_text = "Feature importance\n" + "\n".join(
+            f"{n}: {i:.3f}" for n, i in importance_pairs
+        )
 
     plot_fit(
         test,
@@ -139,6 +159,7 @@ def validation_fit(
         f"Random forest fit: {name} ({gas}, test set)",
         save_file_name,
         plots_dir,
+        importances_text=importances_text,
     )
 
     return build_eval_rows(name, train, train_metrics, test, test_metrics)

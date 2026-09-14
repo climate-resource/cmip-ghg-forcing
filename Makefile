@@ -58,6 +58,7 @@ collocate: check-config  ## collocate/pair ground-based and satellite data. Usag
 	pixi run python3 src/local/processing/pair_selection_AGAGE.py --config $(CONFIG)
 	pixi run python3 src/local/processing/pair_selection_NOAA.py --config $(CONFIG)
 	pixi run python3 src/local/processing/pair_selection_NOAA_flask.py --config $(CONFIG)
+	pixi run python3 src/local/processing/visualize_pairing.py --config $(CONFIG)
 
 INTERCEPT ?= false
 ifeq ($(INTERCEPT),true)
